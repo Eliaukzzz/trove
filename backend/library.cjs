@@ -54,6 +54,13 @@ function titleFrom(name) {
     .replace(/[-. ]GoldBerg$/i, '').replace(/(?:\s*[（(]files[）)])$/i, '')
     .replace(/(?:\s*(?:官方中文版|汉化|DL\s*版|(?:ver\.?|v)\s*\d+(?:\.\d+)+))\s*$/iu, '').trim() || name;
 }
+function scrapedTitle(row) {
+  return typeof row.metadata?.title === 'string' ? row.metadata.title.trim() : '';
+}
+function displayTitle(row) {
+  if (row.kind !== 'game' || row.overrides?.includes('title')) return row.title;
+  return scrapedTitle(row) || row.title;
+}
 function candidates(folder) {
   const found = [];
   const work = [{ dir: folder, depth: 0 }];
@@ -261,16 +268,25 @@ class Library {
   edit(id, change) {
     const old = this.get(id);
     const row = { ...old };
+    const renamed = typeof change.title === 'string' && change.title.trim() !== displayTitle(old);
     if ((old.archive || old.archiveJob) && ['kind', 'folder', 'launch', 'cwd', 'args'].some(name => typeof change[name] === 'string' && change[name] !== old[name])) {
       throw Error('请先恢复游戏，再调整游戏路径或启动设置。');
     }
     for (const name of ['title', 'category', 'kind', 'folder', 'launch', 'cwd', 'args', 'developer', 'release', 'description', 'notes']) {
+      if (name === 'title' && !renamed) continue;
       if (typeof change[name] === 'string') {
         row[name] = (name === 'args' ? change[name] : change[name].trim()).slice(0, name === 'description' || name === 'notes' ? 20000 : 4000);
       }
     }
     const metadataFields = ['developer', 'release', 'description'].filter(name => Object.hasOwn(change, name));
-    if (metadataFields.length) row.overrides = [...new Set([...(old.overrides || []), ...metadataFields])];
+    if (metadataFields.length || renamed) {
+      const overrides = new Set([...(old.overrides || []), ...metadataFields]);
+      if (renamed && row.kind === 'game') {
+        if (row.title === scrapedTitle(row)) overrides.delete('title');
+        else overrides.add('title');
+      }
+      if (overrides.size || old.overrides) row.overrides = [...overrides];
+    }
     if (typeof change.favorite === 'boolean') row.favorite = change.favorite;
     if (!row.title || !row.folder || !['game', 'tool'].includes(row.kind)) throw Error('名称、类型和所在文件夹为必填项。');
     if (row.folder !== old.folder && !stat(full(row.folder))?.isDirectory()) throw Error('找不到所选文件夹。');
@@ -330,4 +346,4 @@ class Library {
   }
 }
 
-module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, libraryDirectories, metadataAliases, defaultCategory, toolsCategory };
+module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, displayTitle, libraryDirectories, metadataAliases, defaultCategory, toolsCategory };

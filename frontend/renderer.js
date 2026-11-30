@@ -79,6 +79,8 @@ const categoryName = name => {
 };
 const item = id => state.items.find(entry => entry.id === id);
 const meta = row => row.metadata || {};
+const titleOf = row => row.displayTitle || row.title;
+const compareTitles = (a, b) => collator.compare(titleOf(a), titleOf(b));
 const launchable = row => row.launch && row.launchExists;
 const reviewLaunch = row => !row.archive && !row.archiveJob && (!launchable(row) || row.review);
 const getValue = (row, field) => row.overrides?.includes(field) ? row[field] : row[field] || meta(row)[field] || '';
@@ -222,21 +224,22 @@ function visible() {
   if (sort === 'release') {
     return rows.map(row => ({ row, release: releaseDate(row) })).sort((a, b) => {
       if (Boolean(a.release) !== Boolean(b.release)) return a.release ? -1 : 1;
-      return ((a.release?.key || 0) - (b.release?.key || 0)) * order || collator.compare(a.row.title, b.row.title);
+      return ((a.release?.key || 0) - (b.release?.key || 0)) * order || compareTitles(a.row, b.row);
     }).map(entry => entry.row);
   }
   return [...rows].sort((a, b) => {
     const field = sort === 'added' ? 'addedAt' : 'lastLaunch';
     if (sort === 'recent' && Boolean(a.lastLaunch) !== Boolean(b.lastLaunch)) return a.lastLaunch ? -1 : 1;
-    const primary = sort === 'alpha' ? collator.compare(a.title, b.title) : String(a[field] || '').localeCompare(b[field] || '');
-    return primary * order || collator.compare(a.title, b.title);
+    const primary = sort === 'alpha' ? compareTitles(a, b) : String(a[field] || '').localeCompare(b[field] || '');
+    return primary * order || compareTitles(a, b);
   });
 }
 
 function cardArt(row, lazy = true) {
   const image = cover(row);
-  const letters = [...row.title.replace(/^[^\p{L}\p{N}]*/u, '')].slice(0, /\p{Script=Latin}/u.test(row.title[0]) ? 3 : 2).join('');
-  return `<div class="card-art theme-${theme(row.title)}">
+  const name = titleOf(row);
+  const letters = [...name.replace(/^[^\p{L}\p{N}]*/u, '')].slice(0, /\p{Script=Latin}/u.test(name[0]) ? 3 : 2).join('');
+  return `<div class="card-art theme-${theme(name)}">
   <div class="fallback-symbol"></div>${row.kind === 'tool' ? `<span class="small-tool">${icon('tool')}</span>` : `<span class="fallback-glyph" aria-hidden="true">${esc(letters)}</span>`}
   ${image ? `<img ${lazy ? 'loading="lazy"' : ''} src="${attribute(image)}" alt="" decoding="async">` : ''}</div>`;
 }
@@ -246,12 +249,12 @@ function hero() {
   const games = state.items.filter(row => row.kind === 'game');
   if (!games.length) return '';
   const latest = games.filter(row => row.lastLaunch && cover(row)).sort((a, b) => b.lastLaunch.localeCompare(a.lastLaunch))[0];
-  const featured = latest || games.find(row => cover(row) && row.title.length < 27);
+  const featured = latest || games.find(row => cover(row) && titleOf(row).length < 27);
   if (featured) {
     const dev = getValue(featured, 'developer');
     const info = [...new Set([categoryName(featured.category), dev, getValue(featured, 'release')].filter(Boolean))].join(' · ');
     return `<div class="hero"><div class="hero-art"><img src="${attribute(cover(featured))}" alt="" decoding="async"></div>
-      <div class="hero-content"><div class="hero-label">${latest ? t('上次启动') : t('库中精选')}</div><h2>${esc(featured.title)}</h2><p>${esc(info)}</p>
+      <div class="hero-content"><div class="hero-label">${latest ? t('上次启动') : t('库中精选')}</div><h2>${esc(titleOf(featured))}</h2><p>${esc(info)}</p>
       <div class="hero-buttons">${launchable(featured) ? button(t('启动游戏'), 'play', 'start', { id: featured.id, class: 'primary' }) : ''}${button(t('查看详情'), 'info', 'detail', { id: featured.id, class: 'ghost' })}</div></div>
       <span class="hero-tag">${esc(t(meta(featured).source || '本地'))}</span></div>`;
   }
@@ -259,11 +262,12 @@ function hero() {
 }
 
 function card(row) {
+  const name = titleOf(row);
   const showingRelease = state.sort === 'release' && row.kind === 'game';
   const note = showingRelease ? releaseDate(row)?.label || t('日期未录入') : row.archiveJob || row.archive ? t('已归档') : !row.folderExists ? t('路径失效') : !launchable(row) ? t('无入口') : row.review ? t('入口待核对') : state.section === 'pending' ? scrapeMessage(row.scrape) : state.sort === 'recent' || state.section === 'recent' ? (row.lastLaunch ? date(row.lastLaunch) : t('未启动')) : state.sort === 'added' ? date(row.addedAt) : (getValue(row, 'release').match(/^\d{4}/)?.[0] || row.version || '');
   return `<article class="card">
-    <button class="card-hit" data-go="detail" data-id="${attribute(row.id)}" aria-label="${attribute(t('查看详情 · {title}', { title: row.title }))}" title="${attribute(row.title)}"></button>
-    ${cardArt(row)}<div class="card-body"><h3 class="card-name">${esc(row.title)}</h3>
+    <button class="card-hit" data-go="detail" data-id="${attribute(row.id)}" aria-label="${attribute(t('查看详情 · {title}', { title: name }))}" title="${attribute(name)}"></button>
+    ${cardArt(row)}<div class="card-body"><h3 class="card-name">${esc(name)}</h3>
     <div class="card-meta"><span>${esc(getValue(row, 'developer') || categoryName(row.category))}</span><span class="${!showingRelease && reviewLaunch(row) ? 'state-warn' : ''}">${esc(note)}</span></div></div>
     <div class="card-actions">${launchable(row) ? mini(t('启动'), 'play', 'start', row.id) : ''}${mini(row.favorite ? t('移除收藏') : t('收藏'), 'star', 'favorite', row.id, row.favorite ? 'starred' : '')}</div>
   </article>`;
@@ -366,7 +370,7 @@ function detail(row) {
     (row.kind === 'game' ? button(t('刮削资料'), 'spark', 'scrape-one', { id: row.id }) : '') +
     button(t('编辑'), 'edit', 'edit', { id: row.id }) +
     button(row.kind === 'game' ? t('启动游戏') : t('启动工具'), 'play', 'start', { id: row.id, class: 'primary', disabled: !launchable(row) || launching.has(row.id) });
-  modal(row.title, `<div class="detail-summary">
+  modal(titleOf(row), `<div class="detail-summary">
     ${cardArt(row, false)}<dl>${pair(t('分类'), categoryName(row.category))}${pair(t('所在文件夹'), row.folder)}
     ${pair(t('启动入口'), row.launch)}${pair(t('加入时间'), date(row.addedAt))}${pair(t('最近启动'), row.lastLaunch ? date(row.lastLaunch) + ' · ' + t('{count} 次启动', { count: row.launches }) : t('尚未启动'))}
     ${row.kind === 'game' || makers(row).length ? pair(t('制作方'), makers(row).join(' / ') || t('未标注')) : ''}${getValue(row, 'release') ? pair(t('发行日期'), getValue(row, 'release')) : ''}${row.version ? pair(t('版本'), row.version) : ''}
@@ -390,8 +394,8 @@ function pathField(label, name, value, type, required = false) {
 const formError = '<p class="form-error" id="form-error" aria-live="polite"></p>';
 function edit(row) {
   const candidateOptions = row.candidates?.filter(x => !/\.(apk|zip|7z|rar|iso)$/i.test(x.path)) || [];
-  modal(t('编辑 · {title}', { title: row.title }), `<form class="form-grid" id="edit-form" data-id="${attribute(row.id)}">
-    ${field(t('显示名称'), 'title', row.title, 'required maxlength="180" autofocus')}<label class="field">${esc(t('类型'))}<select name="kind">${option('game', row.kind, t('游戏'))}${option('tool', row.kind, t('工具条目'))}</select></label>
+  modal(t('编辑 · {title}', { title: titleOf(row) }), `<form class="form-grid" id="edit-form" data-id="${attribute(row.id)}">
+    ${field(t('显示名称'), 'title', titleOf(row), 'required maxlength="180" autofocus')}<label class="field">${esc(t('类型'))}<select name="kind">${option('game', row.kind, t('游戏'))}${option('tool', row.kind, t('工具条目'))}</select></label>
     <label class="field">${esc(t('分类'))}<select name="category">${categoryOptions(row.category)}</select></label>${field(t('开发商'), 'developer', getValue(row, 'developer'))}
     ${pathField(t('所在文件夹'), 'folder', row.folder, 'folder', true)}${pathField(t('启动入口'), 'launch', row.launch, 'file')}
     <label class="field span">${esc(t('检测到的入口'))}<span class="inline"><select id="launch-options"><option value="">${esc(t('选择一个启动文件'))}</option>${candidateOptions.map(v => option(v.path, row.launch, v.name + ' · ' + v.path)).join('')}</select>${button(t('重新检测'), 'refresh', 'refresh-candidates', { id: row.id })}</span></label>
@@ -488,7 +492,7 @@ function categoryChange(name, removing) {
 function scrapeDialog(row) {
   const savedSource = meta(row).source;
   const source = ['VNDB', 'DLsite', 'Steam'].includes(savedSource) ? savedSource : (/^RPG/i.test(row.category) ? 'DLsite' : 'VNDB');
-  modal(t('刮削资料 · {title}', { title: row.title }), `<form id="scrape-form" data-id="${attribute(row.id)}" class="form-grid">
+  modal(t('刮削资料 · {title}', { title: titleOf(row) }), `<form id="scrape-form" data-id="${attribute(row.id)}" class="form-grid">
       <label class="field">${esc(t('来源'))}<select name="source">${['VNDB', 'DLsite', 'Steam'].map(name => option(name, source)).join('')}</select></label>
       <label class="field">${esc(t('作品名、来源链接或作品编号'))}<input name="query" value="${attribute(row.title)}" maxlength="180" required></label>
       <div class="span"><button type="submit" class="button primary">${icon('search')}${t('查找候选')}</button></div></form>
@@ -535,7 +539,7 @@ async function start(id) {
   try {
     await api.start(id);
     await refresh();
-    notify(t('已启动 {title}', { title: item(id).title }));
+    notify(t('已启动 {title}', { title: titleOf(item(id)) }));
     if (dialogMode === 'detail:' + id) detail(item(id));
   } finally {
     launching.delete(id);
@@ -645,7 +649,7 @@ const actions = {
   'rename-category': name => categoryChange(name, false),
   'delete-category': name => categoryChange(name, true),
   'save-category': () => $('#category-change-form').requestSubmit(),
-  'confirm-remove': id => modal(t('从库移除'), `<p class="hint">${esc(t('将「{title}」从 Trove 库移除，磁盘上的游戏和存档会保留。', { title: item(id).title }))}</p>`,
+  'confirm-remove': id => modal(t('从库移除'), `<p class="hint">${esc(t('将「{title}」从 Trove 库移除，磁盘上的游戏和存档会保留。', { title: titleOf(item(id)) }))}</p>`,
     button(t('返回'), '', 'detail', { id }) + button(t('移除条目'), 'trash', 'remove', { id, class: 'danger' }), { mode: 'remove' }),
   remove: async id => {
     await api.remove(id);
@@ -761,6 +765,7 @@ document.addEventListener('submit', async event => {
     if ($('#form-error')) $('#form-error').textContent = '';
     if (form.id === 'edit-form') {
       const row = item(id);
+      if (values.title === form.elements.title.defaultValue) delete values.title;
       for (const name of ['developer', 'release', 'description']) {
         if (values[name] === getValue(row, name)) delete values[name];
       }

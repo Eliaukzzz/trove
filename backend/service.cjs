@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { Library, root, full, stat, inventory, imports, candidates } = require('./library.cjs');
+const { Library, root, full, stat, inventory, imports, candidates, displayTitle } = require('./library.cjs');
 const metadata = require('./metadata.cjs');
 const { openTarget } = require('./launch.cjs');
 const { enrich } = require('./catalog.cjs');
@@ -18,7 +18,7 @@ function createService(system, emit) {
   function gui(item) {
     const { archive, archiveJob, lastArchive, savePaths, ...fields } = item;
     return {
-      ...fields, archive: Boolean(archive), archiveJob: Boolean(archiveJob),
+      ...fields, displayTitle: displayTitle(item), archive: Boolean(archive), archiveJob: Boolean(archiveJob),
       launchExists: !item.archive && !item.archiveJob && Boolean(stat(full(item.launch))?.isFile()),
       folderExists: Boolean(stat(full(item.folder))?.isDirectory())
     };

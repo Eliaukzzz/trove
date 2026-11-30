@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
-const { root, data, full, stored, key, launchTypes, libraryDirectories } = require('./library.cjs');
+const { root, data, full, stored, key, launchTypes, libraryDirectories, displayTitle } = require('./library.cjs');
 
 const present = filename => fs.existsSync(filename) || fs.lstatSync(filename, { throwIfNoEntry: false }) != null;
 const nameOf = row => row.identity || row.folder;
@@ -75,7 +75,7 @@ function plan(library, rows, managed, indexedId = '') {
       const conflicting = [...old.ids].some(id => providers.has(id.split(':')[0]));
       return !conflicting && overlaps(incoming.titles, old.titles);
     }).map(old => ({
-      id: old.row.id, title: old.row.title, folder: old.row.folder, version: old.version,
+      id: old.row.id, title: displayTitle(old.row), folder: old.row.folder, version: old.version,
       canReplace: !old.row.archive && !old.row.archiveJob
     }));
     const folder = full(row.folder);
