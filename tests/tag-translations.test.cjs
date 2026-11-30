@@ -34,6 +34,17 @@ test('provider IDs and previous names still resolve after a translation changes'
   assert.equal(index.describe('Background Moans', 'vndb', 'zh-CN').label, '新译名');
 });
 
+test('DLsite uses the verified English label when the English list shows Japanese', () => {
+  const { addDLsiteSupplement } = require('../backend/tag-translation-sources.cjs');
+  const untranslated = { id: '661', en: '常識改変' };
+  const rows = addDLsiteSupplement([untranslated]);
+  assert.equal(rows.find(row => row.id === '661').en, 'Altered Sense of Normal');
+  const index = tagIndex({ dlsite: rows });
+  assert.equal(index.describe(untranslated.en, 'dlsite', 'en').label, 'Altered Sense of Normal');
+  const localized = addDLsiteSupplement([{ ...untranslated, en: 'Altered Common Sense' }]);
+  assert.equal(localized.find(row => row.id === '661').en, 'Altered Common Sense');
+});
+
 test('refresh retains the last valid cache per source and records renamed tags', async () => {
   const temp = fs.realpathSync(os.tmpdir());
   const directory = fs.mkdtempSync(path.join(temp, 'trove-dictionary-test-'));

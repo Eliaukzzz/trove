@@ -115,7 +115,9 @@ function addDLsiteSupplement(rows) {
   for (const row of rows) {
     const previous = entries.get(row.id);
     entries.set(row.id, previous ? {
-      ...previous, ...row, aliases: [...new Set([...(row.aliases || []), previous.ja, previous.en, previous.zh])]
+      ...previous, ...row,
+      en: row.en && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(row.en) ? row.en : previous.en,
+      aliases: [...new Set([...(row.aliases || []), previous.ja, previous.en, previous.zh, row.en].filter(Boolean))]
     } : row);
   }
   return [...entries.values()];

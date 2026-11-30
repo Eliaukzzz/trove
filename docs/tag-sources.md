@@ -4,7 +4,7 @@ Trove stores the source tag names. New VNDB and DLsite lookups also keep the pro
 
 | Catalog | Labels and matching |
 | --- | --- |
-| DLsite | Official Japanese, English, and Simplified Chinese genre lists are joined by genre ID. Trove checks the doujin and commercial catalogues. A small fallback table covers IDs verified on official product pages that are absent from the lists. Live labels take precedence for those IDs. [DLsite genre list](https://www.dlsite.com/maniax/genre/list/?locale=zh_CN) |
+| DLsite | Official Japanese, English, and Simplified Chinese genre lists are joined by genre ID. Trove checks the doujin and commercial catalogues. A small fallback table uses labels verified on official product pages when a genre is missing or the English list shows its original name. Localized labels from the live lists take precedence. [DLsite genre list](https://www.dlsite.com/maniax/genre/list/?locale=zh_CN) |
 | Steam | The English and Simplified Chinese popular tag lists are joined by Steam tag ID. [Steam tag list](https://store.steampowered.com/tagdata/populartags/english) |
 | VNDB | The community translation takes precedence for matching VNDB IDs, followed by VNDB Profile Search and unambiguous name matches from VNDBTranslatorLib. [VNDB Chinese Translation](https://github.com/mokurin000/vndb_chinese_translation) · [VNDB Profile Search](https://github.com/JodieRuth/VNDB-Profile-Search/blob/main/public/data/LICENSE-TRANSLATIONS.txt) · [VNDBTranslatorLib](https://greasyfork.org/en/scripts/445990-vndbtranslatorlib) |
 | 2DFan and GGBases | Known aliases can use the same labels as the other sources. Trove keeps unfamiliar names from these sources as written. [2DFan](https://2dfan.com/) · [GGBases](https://www.ggbases.com/) |
