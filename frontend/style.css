@@ -195,6 +195,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .mini-row small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; overflow-wrap: anywhere; }
 .mini-row .inline { flex-shrink: 0; }
 .mini-row .icon-button { height: 29px; width: 29px; }
+.import-row { display: grid; align-items: start; }
+.import-summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.import-conflict { margin-left: 24px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.import-conflict .field { max-width: 320px; }
 .settings-row { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .settings-row:first-child { padding-top: 0; }
 .settings-row:last-child { border-bottom: 0; }

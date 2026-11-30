@@ -5,7 +5,7 @@
   "description": "A local game and tool library for Windows.",
   "scripts": {
     "start": "Trove.exe",
-    "test": "node --test tests/tag-translations.test.cjs",
+    "test": "node --test tests/*.test.cjs",
     "scrape": "node scripts/scrape-cli.cjs",
     "catalog": "node scripts/catalog-cli.cjs"
   },

@@ -61,7 +61,7 @@ function applyTheme() {
 }
 applyTheme();
 systemTheme.addEventListener('change', applyTheme);
-const imports = { paths: [], rows: [], kind: 'game', category: '', batch: false, token: 0 };
+const imports = { paths: [], rows: [], kind: 'game', category: '', batch: false, managed: true, working: false, token: 0 };
 const launching = new Set();
 let overlayDepth = 0;
 let dialogMode = '';
@@ -407,11 +407,12 @@ function edit(row) {
 
 function importDialog(paths = []) {
   imports.token++;
-  Object.assign(imports, { paths, rows: [], kind: state.section === 'tools' ? 'tool' : 'game', category: state.category, batch: false });
+  Object.assign(imports, { paths, rows: [], kind: state.section === 'tools' ? 'tool' : 'game', category: state.category, batch: false, managed: true });
   modal(t('快捷导入'), `<div class="import-drop">${icon('upload')}<strong>${esc(t('拖放文件夹、启动文件或快捷方式'))}</strong>
     <div class="inline">${button(t('选取文件夹'), 'folder', 'pick-import', { id: 'folder' })}${button(t('选取文件'), '', 'pick-import', { id: 'bulk' })}</div></div>
     <div class="form-grid"><label class="field">${esc(t('类型'))}<select id="import-kind">${option('game', imports.kind, t('游戏'))}${option('tool', imports.kind, t('工具条目'))}</select></label>
     <label class="field">${esc(t('分类'))}<select id="import-category"><option value="">${esc(t('默认分类'))}</option>${categoryOptions(imports.category)}</select></label>
+    <label class="check span"><input id="import-managed" type="checkbox" checked> ${esc(t('搬入分类目录'))}</label>
     <label class="check span"><input id="import-batch" type="checkbox"> ${esc(t('将所选文件夹的每个一级子文件夹分别导入'))}</label>
     <label class="field span">${esc(t('粘贴路径'))}<span class="inline"><input id="paste-path" placeholder="C:\\Games\\My Game">${button(t('检查路径'), '', 'paste-import')}</span></label></div>
     <div class="mini-list" id="import-preview"></div>${formError}`,
@@ -427,10 +428,30 @@ function showFormError(error) {
 }
 
 function showImports() {
-  $('#import-preview').innerHTML = imports.rows.map(row => `<div class="mini-row"><label class="check">
-    <input type="checkbox" class="import-choice" value="${attribute(row.identity || row.folder)}" ${row.existingId ? 'disabled' : 'checked'}><span><strong>${esc(row.title)}</strong><small>${esc(row.existingId ? t('已在库中') : row.launch || (row.note && locale.message(row.note)) || row.folder)}</small></span></label>
-    ${row.existingId ? button(t('查看'), '', 'detail', { id: row.existingId }) : ''}</div>`).join('');
-  $('[data-go="commit-import"]').disabled = !$('.import-choice:checked');
+  $('#import-preview').innerHTML = imports.rows.map((row, index) => {
+    const detail = row.existingId ? t('已在库中') : row.needsFolder ? t('请选取此游戏的文件夹以搬入整套文件。') :
+      imports.managed ? t('收录位置 · {path}', { path: row.destination }) : row.launch || (row.note && locale.message(row.note)) || row.folder;
+    const duplicate = row.matches.length ? `<div class="import-conflict">
+      <div><strong>${esc(t('可能是同一作品'))}</strong>${row.matches.map(match => `<small>${esc([match.title, match.version, match.folder].filter(Boolean).join(' · '))}</small>`).join('')}</div>
+      <label class="field">${esc(t('重复项处理'))}<select class="import-version" aria-label="${attribute(t('重复项处理'))}">
+        ${option('', '', t('选择保留的版本'))}
+        ${row.matches.every(match => match.canReplace) ? option('new', '', t('保留新版')) : ''}
+        ${option('old', '', t('保留旧版'))}${option('both', '', t('两份都保留'))}
+      </select></label></div>` : '';
+    return `<div class="mini-row import-row"><div class="import-summary"><label class="check">
+      <input type="checkbox" class="import-choice" value="${index}" ${row.existingId || row.needsFolder ? 'disabled' : 'checked'}>
+      <span><strong>${esc([row.title, row.version].filter(Boolean).join(' · '))}</strong><small>${esc(detail)}</small></span></label>
+      ${row.existingId ? button(t('查看'), '', 'detail', { id: row.existingId }) : ''}</div>${duplicate}</div>`;
+  }).join('');
+  updateImportButton();
+}
+
+function updateImportButton() {
+  const checked = [...document.querySelectorAll('.import-choice:checked')];
+  $('[data-go="commit-import"]').disabled = !checked.length || checked.some(box => {
+    const choice = box.closest('.import-row').querySelector('.import-version');
+    return choice && !choice.value;
+  });
 }
 
 async function previewImport() {
@@ -438,12 +459,13 @@ async function previewImport() {
   imports.kind = $('#import-kind').value;
   imports.category = $('#import-category').value;
   imports.batch = $('#import-batch').checked;
+  imports.managed = $('#import-managed').checked;
   imports.rows = [];
   showImports();
   $('#form-error').textContent = '';
   if (!imports.paths.length) return;
   $('#import-preview').innerHTML = `<p class="hint">${esc(t('正在检查启动入口…'))}</p>`;
-  const rows = await api.preview(imports.paths, imports.kind, imports.category, imports.batch);
+  const rows = await api.preview(imports.paths, imports.kind, imports.category, imports.batch, imports.managed);
   if (dialogMode !== 'import' || token !== imports.token) return;
   imports.rows = rows;
   showImports();
@@ -663,16 +685,42 @@ const actions = {
     await previewImport();
   },
   'commit-import': async () => {
-    const selected = [...document.querySelectorAll('.import-choice:checked')].map(el => el.value);
-    const result = await api.import(imports.paths, imports.kind, imports.category, imports.batch, selected);
+    const selected = [...document.querySelectorAll('.import-choice:checked')].map(el => {
+      const row = imports.rows[Number(el.value)];
+      return {
+        key: row.identity || row.folder, matches: row.matches.map(match => match.id),
+        choice: el.closest('.import-row').querySelector('.import-version')?.value || ''
+      };
+    });
+    const node = $('[data-go="commit-import"]');
+    const controls = [...dialog.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)')];
+    imports.working = true;
+    const label = node.innerHTML;
+    node.textContent = t('正在收录文件，请稍候。');
+    for (const control of controls) control.disabled = true;
+    let result;
+    try {
+      result = await api.import(imports.paths, imports.kind, imports.category, imports.batch, selected, imports.managed);
+    } finally {
+      imports.working = false;
+      node.innerHTML = label;
+      for (const control of controls) control.disabled = false;
+    }
     dialog.close();
     await refresh();
-    if (result.added.length === 1) detail(item(result.added[0].id));
+    const summary = t('已导入 {count} 项', { count: result.added.length }) +
+      (result.skipped ? ' · ' + t('保留旧版 {count} 项', { count: result.skipped }) : '');
+    const issues = [...result.failed.map(issue => issue.title + ' · ' + errorText(issue.message)), ...result.warnings.map(errorText)];
+    if (issues.length || result.backups.length) {
+      const messages = [...issues, ...result.backups.map(path => t('旧版备份 · {path}', { path }))];
+      modal(t('导入结果'), `<p class="hint">${esc(summary)}</p><div class="mini-list">${messages.map(message => `<p class="mini-row">${esc(message)}</p>`).join('')}</div>`,
+        button(t('完成'), '', 'close'));
+    } else if (result.added.length === 1) detail(item(result.added[0].id));
     else if (result.added.length) {
       changeView(imports.kind === 'tool' ? 'tools' : 'all', imports.category);
       await preference({ sort: 'added', direction: 'desc' });
     }
-    notify(t('已导入 {count} 项', { count: result.added.length }) + (result.duplicates.length ? ' · ' + t('{count} 项已在库中', { count: result.duplicates.length }) : ''));
+    if (!issues.length) notify(summary);
   },
   rescan: async () => {
     const result = await api.rescan();
@@ -760,9 +808,9 @@ document.addEventListener('change', event => {
     else state.tags.delete(node.value);
     render();
   }
-  if (['import-kind', 'import-category', 'import-batch'].includes(node.id)) task = previewImport();
+  if (['import-kind', 'import-category', 'import-batch', 'import-managed'].includes(node.id)) task = previewImport();
   if (node.id === 'launch-options' && node.value) $('#edit-form').elements.launch.value = node.value;
-  if (node.classList.contains('import-choice')) $('[data-go="commit-import"]').disabled = !$('.import-choice:checked');
+  if (node.classList.contains('import-choice') || node.classList.contains('import-version')) updateImportButton();
   task?.catch(showFormError);
 });
 search.addEventListener('input', () => { render(); main.scrollTop = 0; });
@@ -774,8 +822,10 @@ document.addEventListener('click', event => {
   if (!event.target.closest('#tag-picker') && !event.target.closest('#selected-tags')) $('#tag-picker').open = false;
 });
 dialog.addEventListener('close', () => { if (!dialog.open) dialogMode = ''; });
-dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+dialog.addEventListener('cancel', event => { if (imports.working) event.preventDefault(); });
+dialog.addEventListener('click', event => { if (event.target === dialog && !imports.working) dialog.close(); });
 document.addEventListener('keydown', event => {
+  if (imports.working) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     if (dialog.open) dialog.close();
@@ -805,7 +855,7 @@ document.addEventListener('dragleave', () => {
 function dropped(paths) {
   overlayDepth = 0;
   $('#drop-overlay').hidden = true;
-  if (!paths.length) return;
+  if (!paths.length || imports.working) return;
   if (dialogMode === 'import') { imports.paths = paths; previewImport().catch(showFormError); }
   else importDialog(paths);
 }

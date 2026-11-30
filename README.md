@@ -37,7 +37,7 @@ Keep `Trove.exe` in the project root, alongside `backend/` and `node_modules/`. 
 
 ## Using Trove
 
-1. **Import and check the launch file.** Drag in a folder or press **Ctrl+I**. Trove suggests possible launch files. If there are several candidates, use **Review launch targets** or open the entry’s edit form. Windows shortcuts use their own arguments and working directory.
+1. **Import and check the launch file.** Drag in a game folder or press **Ctrl+I**. Trove moves it into `Games/<category>/` by default and suggests a launch file. Clear **Move files into the library** to keep an entry at its original location. When a title or catalog ID matches, choose which version to keep in the preview. Replaced game folders managed by Trove are backed up in `.trove-replaced/` under the library root. Windows shortcuts use their own arguments and working directory.
 2. **Look up an edition.** Open **Look up metadata** in the entry’s details. Search by title, source link, or ID, then check the edition before applying it. Use **Missing metadata** for batch lookup and **Update tags** in Settings to refresh tags.
 3. **Find and launch a game.** Press **Ctrl+K** to search by title, developer, or version. An entry must match every selected tag when you select more than one. Launching from a card updates its last-launch time.
 4. **Change the interface language.** In **Settings → Language**, choose **English**, **Simplified Chinese**, or **Follow system**. The default follows Windows. Changes apply immediately and are saved for the next launch.
@@ -59,7 +59,7 @@ Library/
 
 ## Data and backups
 
-By default, Trove writes to `data/` next to the executable. `library.sqlite` stores entries, favorites, launch history, and preferences. `covers/` stores cached artwork. Close Trove before backing up the data directory. Set `TROVE_DATA_DIR` to choose another location. Entries imported from outside the library root are stored with absolute paths.
+By default, Trove writes to `data/` next to the executable. `library.sqlite` stores entries, favorites, launch history, and preferences. `covers/` stores cached artwork. Close Trove before backing up the data directory. Set `TROVE_DATA_DIR` to choose another location. Entries kept outside the library root are stored with absolute paths.
 
 Metadata lookup requires a network connection. Cached metadata and covers are available offline.
 

@@ -4,13 +4,14 @@ const metadata = require('./metadata.cjs');
 const { openTarget } = require('./launch.cjs');
 const { enrich } = require('./catalog.cjs');
 const { tagTranslations } = require('./tag-translations.cjs');
+const { plan, accept } = require('./intake.cjs');
 
 function createService(system, emit) {
   const undo = new Map();
   const starting = new Set();
   const library = new Library();
   library.seed();
-  let batch, catalogue;
+  let batch, catalogue, importing;
   const handlers = new Map();
   const handle = (action, callback) => handlers.set(action, callback);
 
@@ -35,13 +36,40 @@ function createService(system, emit) {
     return library.setting('preferences', { ...library.setting('preferences'), ...Object.fromEntries(keys.filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]])) });
   });
   if (system.pick) handle('pick', system.pick);
-  handle('preview', (paths, kind, category, batch) => library.preview(imports(paths, kind === 'tool' ? 'tool' : 'game', category, batch)));
-  handle('import', (paths, kind, category, batch, selected) => {
-    let rows = imports(paths, kind === 'tool' ? 'tool' : 'game', category, batch);
-    if (Array.isArray(selected)) rows = rows.filter(row => selected.includes(row.identity || row.folder));
-    return library.add(rows);
+  handle('preview', (paths, kind, category, batch, managed = true) =>
+    plan(library, imports(paths, kind === 'tool' ? 'tool' : 'game', category, batch), managed));
+  handle('import', async (paths, kind, category, group, selected, managed = true) => {
+    if (importing) throw Error('正在收录文件，请稍候。');
+    if (batch || catalogue) throw Error('作品资料正在更新。');
+    importing = true;
+    try {
+      const rows = imports(paths, kind === 'tool' ? 'tool' : 'game', category, group);
+      const choices = selected ?? rows.map(row => row.identity || row.folder);
+      const decisions = new Map(choices.map(choice => typeof choice === 'string'
+        ? [choice, { matches: [] }] : [choice.key, { choice: choice.choice, matches: choice.matches }]));
+      const result = { added: [], skipped: 0, failed: [], warnings: [], backups: [] };
+      for (const row of rows) {
+        const decision = decisions.get(row.identity || row.folder);
+        if (!decision) continue;
+        try {
+          const entry = await accept(library, row, decision, managed, system);
+          if (entry.skipped) result.skipped++;
+          else {
+            result.added.push(gui(entry.added));
+            result.warnings.push(...entry.warnings);
+            result.backups.push(...entry.backups);
+          }
+        } catch (error) {
+          result.failed.push({ title: row.title, message: error.message });
+        }
+      }
+      return result;
+    } finally {
+      importing = false;
+    }
   });
   handle('rescan', () => {
+    if (importing) throw Error('正在收录文件，请稍候。');
     const result = library.add(inventory(), { rescan: true });
     return { added: result.added.length, ignored: result.ignored.length };
   });
@@ -86,12 +114,14 @@ function createService(system, emit) {
   handle('metadata-search', (query, source) => metadata.search(query, source).then(results => results.map(({ source, ref, title, developer, release, score }) => ({ source, ref, title, developer, release, score }))));
   handle('metadata-apply', async (id, source, ref) => gui(await metadata.apply(library, id, { source, ref })));
   handle('metadata-batch', async () => {
+    if (importing) throw Error('正在收录文件，请稍候。');
     if (batch) return batch;
     if (catalogue) throw Error('制作方和标签正在更新。');
     batch = metadata.batch(library, progress => emit('metadata-progress', progress));
     try { return await batch; } finally { batch = null; }
   });
   handle('catalog-batch', async () => {
+    if (importing) throw Error('正在收录文件，请稍候。');
     if (catalogue) return catalogue;
     if (batch) throw Error('作品资料正在更新。');
     catalogue = enrich(library, { notify: progress => emit('catalog-progress', progress) });

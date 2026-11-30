@@ -237,15 +237,18 @@ class Library {
         const dup = this.duplicate(row);
         if (dup) { duplicates.push({ ...row, existingId: dup.id }); continue; }
         if (rescan && this.db.prepare('SELECT 1 FROM ignored WHERE path_key = ?').get(pathKey)) { ignored.push(row); continue; }
-        this.db.prepare('DELETE FROM ignored WHERE path_key = ?').run(pathKey);
-        const now = new Date().toISOString();
-        added.push(this.write({
-          ...row, id: randomUUID(), category: this.category(row.category || defaultCategory), addedAt: now,
-          lastLaunch: '', launches: 0, favorite: false, args: '', cwd: '',
-          metadata: null, scrape: row.kind === 'game' ? 'new' : '', notes: row.note || ''
-        }));
+        added.push(this.addItem(row));
       }
       return { added, duplicates, ignored };
+    });
+  }
+
+  addItem(row) {
+    this.db.prepare('DELETE FROM ignored WHERE path_key = ?').run(rowKey(row));
+    return this.write({
+      ...row, id: randomUUID(), category: this.category(row.category || defaultCategory), addedAt: new Date().toISOString(),
+      lastLaunch: '', launches: 0, favorite: false, args: '', cwd: '',
+      metadata: null, scrape: row.kind === 'game' ? 'new' : '', notes: row.note || ''
     });
   }
 
@@ -285,14 +288,17 @@ class Library {
     return this.write(row);
   }
 
+  removeItem(row, ignoreFolder = false) {
+    if (row.archive || row.archiveJob) throw Error('请先恢复游戏，再从库中移除。');
+    const ignore = this.db.prepare('INSERT OR IGNORE INTO ignored VALUES (?)');
+    ignore.run(rowKey(row));
+    if (ignoreFolder) ignore.run(key(row.folder));
+    this.db.prepare('DELETE FROM items WHERE id=?').run(row.id);
+    return row;
+  }
+
   remove(id) {
-    return this.transaction(() => {
-      const row = this.get(id);
-      if (row.archive || row.archiveJob) throw Error('请先恢复游戏，再从库中移除。');
-      this.db.prepare('INSERT OR IGNORE INTO ignored VALUES (?)').run(rowKey(row));
-      this.db.prepare('DELETE FROM items WHERE id=?').run(id);
-      return row;
-    });
+    return this.transaction(() => this.removeItem(this.get(id)));
   }
 
   restore(row) {
@@ -324,4 +330,4 @@ class Library {
   }
 }
 
-module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, libraryDirectories, metadataAliases };
+module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, libraryDirectories, metadataAliases, defaultCategory, toolsCategory };
