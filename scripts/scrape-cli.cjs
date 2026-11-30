@@ -1,5 +1,5 @@
-const { Library } = require('./library.cjs');
-const { batch, backfillCovers } = require('./metadata.cjs');
+const { Library } = require('../backend/library.cjs');
+const { batch, backfillCovers } = require('../backend/metadata.cjs');
 
 async function main() {
   const library = new Library();

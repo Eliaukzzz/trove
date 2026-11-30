@@ -1,5 +1,5 @@
-const { Library } = require('./library.cjs');
-const { enrich } = require('./catalog.cjs');
+const { Library } = require('../backend/library.cjs');
+const { enrich } = require('../backend/catalog.cjs');
 
 const library = new Library();
 library.seed();

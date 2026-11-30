@@ -5,8 +5,8 @@
   "description": "A local game and tool library for Windows.",
   "scripts": {
     "start": "Trove.exe",
-    "scrape": "node scrape-cli.cjs",
-    "catalog": "node catalog-cli.cjs"
+    "scrape": "node scripts/scrape-cli.cjs",
+    "catalog": "node scripts/catalog-cli.cjs"
   },
   "dependencies": {
     "cheerio": "1.2.0"

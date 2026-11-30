@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,15 +17,14 @@ import (
 	"sync"
 	"syscall"
 
+	"trove/frontend"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
-
-//go:embed index.html style.css locale.js renderer.js wails-bridge.js
-var assets embed.FS
 
 var coverName = regexp.MustCompile(`^[a-f0-9]{32}\.(jpg|png|webp|avif)$`)
 
@@ -81,7 +79,7 @@ func (a *App) startup(ctx context.Context) {
 			return
 		}
 	}
-	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", filepath.Join(a.dir, "worker.cjs"))
+	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", filepath.Join(a.dir, "backend", "worker.cjs"))
 	cmd.Dir = a.dir
 	cmd.Env = append(os.Environ(), "TROVE_LIBRARY_ROOT="+a.library, "TROVE_DATA_DIR="+a.data,
 		"BUTTER_LIBRARY_ROOT="+a.library, "BUTTER_DATA_DIR="+a.data)
@@ -271,7 +269,7 @@ func main() {
 	err = wails.Run(&options.App{
 		Title: "Trove", Width: 1380, Height: 900, MinWidth: 780, MinHeight: 620,
 		BackgroundColour: options.NewRGB(245, 249, 255),
-		AssetServer:      &assetserver.Options{Assets: assets, Handler: http.HandlerFunc(a.serveCover)},
+		AssetServer:      &assetserver.Options{Assets: frontend.Assets, Handler: http.HandlerFunc(a.serveCover)},
 		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
 		Windows:          &windows.Options{Theme: windows.SystemDefault, WebviewUserDataPath: filepath.Join(a.data, "webview")},
 		SingleInstanceLock: &options.SingleInstanceLock{

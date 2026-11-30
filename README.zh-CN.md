@@ -29,11 +29,11 @@
 git clone https://github.com/Eliaukzzz/trove.git
 cd trove
 npm.cmd ci
-go build -tags desktop,production -ldflags '-H windowsgui' -o Trove.exe .
+go build -tags desktop,production -ldflags '-H windowsgui' -o Trove.exe ./cmd/trove
 .\Trove.exe
 ```
 
-构建后的 `Trove.exe` 和旁边的 Node.js 源码、`node_modules` 一起运行。首次打开后，按 **Ctrl+I** 导入一个已安装游戏的文件夹或启动文件。
+将构建好的 `Trove.exe` 放在项目根目录，与 `backend/` 和 `node_modules/` 同级。首次打开后，按 **Ctrl+I** 导入一个已安装游戏的文件夹或启动文件。
 
 ## 日常使用
 
@@ -61,6 +61,12 @@ Library/
 
 ## 项目结构
 
-Wails 和 WebView2 提供桌面窗口与系统文件选择器。`library.cjs` 管理 SQLite 索引，`metadata.cjs` 和 `catalog.cjs` 负责作品资料与标签。
+| 目录 | 内容 |
+| --- | --- |
+| [`cmd/trove/`](cmd/trove/) | Wails 桌面入口、系统文件选择器和 Node.js 进程桥接。 |
+| [`frontend/`](frontend/) | 内嵌到桌面程序的页面、样式、翻译和 JavaScript。 |
+| [`backend/`](backend/) | Node.js 工作进程、SQLite 索引、游戏启动、作品资料和标签。 |
+| [`scripts/`](scripts/) | `npm run scrape` 和 `npm run catalog` 对应的维护脚本。 |
+| [`docs/`](docs/) | 软件预览和封面来源。 |
 
 问题或建议可以发到 [GitHub Issues](https://github.com/Eliaukzzz/trove/issues)。

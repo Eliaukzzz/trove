@@ -3,8 +3,9 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
-const root = path.resolve(process.env.TROVE_LIBRARY_ROOT || process.env.BUTTER_LIBRARY_ROOT || path.join(__dirname, '..'));
-const data = path.resolve(process.env.TROVE_DATA_DIR || process.env.BUTTER_DATA_DIR || path.join(__dirname, 'data'));
+const appDirectory = path.dirname(__dirname);
+const root = path.resolve(process.env.TROVE_LIBRARY_ROOT || process.env.BUTTER_LIBRARY_ROOT || path.dirname(appDirectory));
+const data = path.resolve(process.env.TROVE_DATA_DIR || process.env.BUTTER_DATA_DIR || path.join(appDirectory, 'data'));
 const libraryDirectories = { games: ['Games', '01-游戏'], tools: ['Tools', '04-工具'] };
 const defaultCategory = 'Uncategorized';
 const toolsCategory = 'Utilities';

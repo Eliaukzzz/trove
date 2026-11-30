@@ -29,11 +29,11 @@ On Windows, install the [WebView2 Runtime](https://developer.microsoft.com/micro
 git clone https://github.com/Eliaukzzz/trove.git
 cd trove
 npm.cmd ci
-go build -tags desktop,production -ldflags '-H windowsgui' -o Trove.exe .
+go build -tags desktop,production -ldflags '-H windowsgui' -o Trove.exe ./cmd/trove
 .\Trove.exe
 ```
 
-Keep `Trove.exe` alongside the Node.js source files and `node_modules`. On first launch, press **Ctrl+I** and select an installed game’s folder or launch file.
+Keep `Trove.exe` in the project root, alongside `backend/` and `node_modules/`. On first launch, press **Ctrl+I** and select an installed game’s folder or launch file.
 
 ## Using Trove
 
@@ -63,6 +63,12 @@ Metadata lookup requires a network connection. Cached metadata and covers are av
 
 ## Project layout
 
-Wails and WebView2 provide the desktop window and native file dialogs. `library.cjs` manages the SQLite index. `metadata.cjs` and `catalog.cjs` handle metadata and tags.
+| Directory | Contents |
+| --- | --- |
+| [`cmd/trove/`](cmd/trove/) | Wails desktop entry point, native file dialogs, and the bridge to the Node.js worker. |
+| [`frontend/`](frontend/) | HTML, styles, translations, and JavaScript embedded in the desktop executable. |
+| [`backend/`](backend/) | Node.js worker, SQLite library, game launching, and metadata and tag providers. |
+| [`scripts/`](scripts/) | Maintenance commands for `npm run scrape` and `npm run catalog`. |
+| [`docs/`](docs/) | Screenshots and cover credits. |
 
 Report bugs or suggest improvements in [GitHub Issues](https://github.com/Eliaukzzz/trove/issues).
