@@ -103,8 +103,21 @@ function tagGroups(row) {
     { source: 'VNDB', group: 'vndb', tags: vndb }].filter(entry => entry.tags?.length);
 }
 
+function collectTags(groups) {
+  const tags = new Map();
+  for (const { group, source, tags: names } of groups) {
+    for (const name of names) {
+      const tag = catalogTags.describe(name, group, locale.language);
+      if (!tag) continue;
+      if (!tags.has(tag.key)) tags.set(tag.key, { ...tag, sources: new Set() });
+      tags.get(tag.key).sources.add(source);
+    }
+  }
+  return tags;
+}
+
 function tagsFor(row) {
-  return tagGroups(row).filter(entry => !state.tagSource || state.tagSource === entry.group).flatMap(entry => entry.tags);
+  return collectTags(tagGroups(row).filter(entry => !state.tagSource || state.tagSource === entry.group));
 }
 
 const hasFilters = () => Boolean(state.maker || state.tagSource || state.tags.size);
@@ -112,8 +125,9 @@ const collateNames = (a, b) => collator.compare(a[1], b[1]);
 let tagOptions = new Map();
 
 function renderTagMenu() {
-  const query = textFold($('#tag-search').value.trim());
-  const matches = [...tagOptions].filter(([name]) => name.includes(query));
+  const query = catalogTags.fold($('#tag-search').value);
+  const alias = catalogTags.keyFor(query);
+  const matches = [...tagOptions].filter(([key, label]) => key.includes(query) || key === alias || catalogTags.fold(label).includes(query));
   $('#tag-options').innerHTML = matches.length ? matches.map(([key, label]) =>
     `<label class="tag-choice"><input type="checkbox" data-tag-option value="${attribute(key)}" ${state.tags.has(key) ? 'checked' : ''}> <span>${esc(label)}</span></label>`).join('') :
     `<p class="hint">${esc(t('没有找到标签'))}</p>`;
@@ -129,8 +143,11 @@ function renderFilters() {
   if (select.dataset.options !== makerHtml) { select.dataset.options = makerHtml; select.innerHTML = makerHtml; }
   select.value = state.maker;
   $('#tag-source').value = state.tagSource;
-  const nextTags = new Map([...new Map(rows.flatMap(row => tagsFor(row).map(name => [textFold(name), name])))].sort(collateNames));
-  for (const key of state.tags) if (!nextTags.has(key)) nextTags.set(key, tagOptions.get(key) || key);
+  const available = rows.flatMap(row => [...tagsFor(row)].map(([key, { label }]) => [key, label]));
+  const nextTags = new Map([...new Map(available)].sort(collateNames));
+  for (const key of state.tags) {
+    if (!nextTags.has(key)) nextTags.set(key, catalogTags.describe(key, '', locale.language)?.label || key);
+  }
   const tagsChanged = nextTags.size !== tagOptions.size || [...nextTags].some(([key, label]) => tagOptions.get(key) !== label);
   tagOptions = nextTags;
   if (tagsChanged && $('#tag-picker').open) renderTagMenu();
@@ -196,7 +213,7 @@ function visible() {
     if (state.maker === '@missing' && names.length) return false;
     if (state.maker && state.maker !== '@missing' && !names.includes(state.maker)) return false;
     if (!state.tags.size && !state.tagSource) return true;
-    const tags = new Set(tagsFor(row).map(textFold));
+    const tags = tagsFor(row);
     return tags.size && [...state.tags].every(key => tags.has(key));
   });
   const sort = state.section === 'recent' && state.sort === 'alpha' ? 'recent' : state.sort;
@@ -332,9 +349,12 @@ function detail(row) {
   const source = metadata.url ? `<dt>${esc(t('资料来源'))}</dt><dd>${button(sourceName, 'external', 'source-open', { id: row.id, class: 'ghost' })}</dd>` :
     sourceName ? pair(t('资料来源'), sourceName) : row.kind === 'game' ? pair(t('资料状态'), scrapeMessage(row.scrape)) : '';
   const description = getValue(row, 'description');
-  const tags = tagGroups(row).map(entry => `<div class="source-tags">
-    ${entry.ref ? `<button class="source-link" data-go="catalog-source" data-id="${attribute(row.id)}" data-ref="${attribute(entry.ref)}">${esc(entry.source)} ${icon('external')}</button>` : `<strong>${esc(entry.source)}</strong>`}
-    <div>${entry.tags.map(tag => `<button class="filter-chip" data-go="filter-detail-tag" data-group="${attribute(entry.group)}" data-id="${attribute(textFold(tag))}">${esc(tag)}</button>`).join('')}</div></div>`).join('');
+  const groups = tagGroups(row);
+  const tags = [...collectTags(groups).values()].sort((a, b) => collator.compare(a.label, b.label)).map(({ key, label, sources }) =>
+    `<button class="filter-chip" data-go="filter-detail-tag" data-id="${attribute(key)}" title="${attribute([...sources].join(', '))}">${esc(label)}</button>`).join('');
+  const sources = groups.map(entry => entry.ref
+    ? `<button class="source-link" data-go="catalog-source" data-id="${attribute(row.id)}" data-ref="${attribute(entry.ref)}">${esc(entry.source)} ${icon('external')}</button>`
+    : `<span>${esc(entry.source)}</span>`).join('');
   const labelStatus = { 'login-required': t('当前需登录'), 'source-unavailable': t('请求失败'), 'no-match': t('无可靠匹配'), 'no-verified-tags': t('无可核实标签') };
   const issues = [
     ['2DFan', row.catalog?.twoDFanStatus],
@@ -352,7 +372,8 @@ function detail(row) {
     ${row.kind === 'game' || makers(row).length ? pair(t('制作方'), makers(row).join(' / ') || t('未标注')) : ''}${getValue(row, 'release') ? pair(t('发行日期'), getValue(row, 'release')) : ''}${row.version ? pair(t('版本'), row.version) : ''}
     ${metadata.rating ? pair(t('VNDB 评分'), (metadata.rating / 10).toFixed(1) + ' / 10') : ''}${source}${row.coverAsset?.credit ? pair(t('封面来源'), t(row.coverAsset.credit)) : ''}</dl></div>
     ${offline ? `<p class="details-note">${esc(t('此条目已归档，请先恢复文件再启动。'))}</p>` : ''}
-    ${tags ? `<section class="catalog-tags" aria-label="${attribute(t('作品标签'))}">${tags}</section>` : ''}
+    ${tags ? `<section class="catalog-tags" aria-label="${attribute(t('作品标签'))}"><div class="catalog-tag-list">${tags}</div>
+    <div class="catalog-tag-sources"><span>${esc(t('标签来源'))}</span>${sources}</div></section>` : ''}
     ${issues.length ? `<p class="details-note">${esc(issues.join('　·　'))}</p>` : ''}
     ${description ? `<p class="description">${esc(description)}</p>` : ''}${note && !row.archive ? `<p class="details-note">${esc(note)}</p>` : ''}`,
     `<div class="push inline">${mini(row.favorite ? t('移除收藏') : t('收藏'), 'star', 'favorite', row.id, row.favorite ? 'starred' : '')}${row.archive || row.archiveJob ? '' : mini(t('从库移除'), 'trash', 'confirm-remove', row.id)}</div>
@@ -552,8 +573,8 @@ const actions = {
   'catalog-batch': updateCatalog,
   'clear-filters': () => { state.maker = ''; state.tagSource = ''; state.tags.clear(); render(); if ($('#tag-picker').open) renderTagMenu(); },
   'remove-tag': key => { state.tags.delete(key); render(); if ($('#tag-picker').open) renderTagMenu(); },
-  'filter-detail-tag': (key, node) => {
-    state.tagSource = node.dataset.group;
+  'filter-detail-tag': key => {
+    state.tagSource = '';
     state.tags = new Set([key]);
     dialog.close();
     changeView('all');
@@ -774,6 +795,14 @@ window.addEventListener('languagechange', () => {
   nav();
   render();
   if (dialogMode === 'settings') settings();
+  if (dialogMode.startsWith('detail:')) detail(item(dialogMode.slice('detail:'.length)));
 });
 api.onWorkspaceBusy(message => notify(locale.message(message), true));
 refresh({ prefs: true }).catch(error => notify(errorText(error), true));
+api['tag-translations']().then(dictionary => {
+  if (!dictionary.length) return;
+  catalogTags.install(dictionary);
+  state.tags = new Set([...state.tags].map(catalogTags.keyFor));
+  render();
+  if (dialogMode.startsWith('detail:')) detail(item(dialogMode.slice('detail:'.length)));
+}).catch(() => {});

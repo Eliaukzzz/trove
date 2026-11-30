@@ -3,6 +3,7 @@ const { Library, root, full, stat, inventory, imports, candidates } = require('.
 const metadata = require('./metadata.cjs');
 const { openTarget } = require('./launch.cjs');
 const { enrich } = require('./catalog.cjs');
+const { tagTranslations } = require('./tag-translations.cjs');
 
 function createService(system, emit) {
   const undo = new Map();
@@ -27,6 +28,7 @@ function createService(system, emit) {
     preferences: library.setting('preferences') || {}, scraping: Boolean(batch),
     cataloguing: Boolean(catalogue)
   }));
+  handle('tag-translations', tagTranslations);
   handle('preferences', value => {
     const keys = ['sort', 'view', 'direction', 'showUnrated', 'themeMode'];
     if (['system', 'en', 'zh-CN'].includes(value.languageMode)) keys.push('languageMode');

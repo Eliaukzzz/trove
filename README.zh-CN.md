@@ -42,6 +42,8 @@ go build -tags desktop,production -ldflags '-H windowsgui' -o Trove.exe ./cmd/tr
 3. **找到下一部想玩的作品。** 按 **Ctrl+K** 搜索名称、制作方或版本。用制作方和标签缩小范围，多选标签时条目需同时符合所选标签。点卡片上的启动按钮，最近启动时间会更新。
 4. **切换界面语言。** 在「设置 → 语言」里选择英语、简体中文或跟随系统。默认跟随 Windows，切换立即生效，重启后保留。
 
+已识别的中英日同义标签共用一个筛选项，按当前界面语言显示。中文译表下载后会缓存在本机。缺少可靠译名的标签保留来源写法。 [中文标签译表](https://github.com/scooderic/exhentai-tags-chinese-translation)
+
 ## 游戏库目录
 
 若目录已经按下方结构分类，Trove 可扫描现有目录。库根目录默认是应用文件夹的上一级，也可以在启动前设置 `TROVE_LIBRARY_ROOT`。

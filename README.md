@@ -42,6 +42,8 @@ Keep `Trove.exe` in the project root, alongside `backend/` and `node_modules/`. 
 3. **Find and launch a game.** Press **Ctrl+K** to search by title, developer, or version. An entry must match every selected tag when you select more than one. Launching from a card updates its last-launch time.
 4. **Change the interface language.** In **Settings → Language**, choose **English**, **Simplified Chinese**, or **Follow system**. The default follows Windows. Changes apply immediately and are saved for the next launch.
 
+Known tag aliases share a single filter and a label in the current interface language. Trove caches the Chinese glossary locally after downloading it. Tags without a known translation retain their source wording. [Chinese tag glossary](https://github.com/scooderic/exhentai-tags-chinese-translation)
+
 ## Library folders
 
 Trove can also scan an existing collection with this directory layout. The library root defaults to the parent of the application folder. Set `TROVE_LIBRARY_ROOT` before launching to use a different root.
