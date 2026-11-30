@@ -47,7 +47,7 @@ const sections = {
 const state = {
   category: '', section: 'all', items: [], categories: [], sort: 'alpha', direction: 'asc',
   view: 'grid', showUnrated: true, themeMode: 'system', languageMode: 'system', maker: '', tagSource: '', tags: new Set(),
-  scraping: false, cataloguing: false
+  scraping: false, cataloguing: false, refreshingTranslations: false
 };
 function applyLocale() {
   locale.use(state.languageMode);
@@ -96,18 +96,18 @@ function makers(row) {
 }
 
 function tagGroups(row) {
-  const { stores = [], twoDFan, ggbases, vndb = [] } = row.catalog || {};
+  const { stores = [], twoDFan, ggbases, vndb = [], vndbTagIds } = row.catalog || {};
   return [...stores.map(entry => ({ ...entry, group: 'store' })),
     ...(twoDFan ? [{ ...twoDFan, group: '2dfan' }] : []),
     ...(ggbases ? [{ ...ggbases, group: 'ggbases' }] : []),
-    { source: 'VNDB', group: 'vndb', tags: vndb }].filter(entry => entry.tags?.length);
+    { source: 'VNDB', group: 'vndb', tags: vndb, tagIds: vndbTagIds }].filter(entry => entry.tags?.length);
 }
 
 function collectTags(groups) {
   const tags = new Map();
-  for (const { group, source, tags: names } of groups) {
+  for (const { group, source = group, tagIds, tags: names } of groups) {
     for (const name of names) {
-      const tag = catalogTags.describe(name, group, locale.language);
+      const tag = catalogTags.describe(name, String(source).toLowerCase(), locale.language, tagIds?.[name]);
       if (!tag) continue;
       if (!tags.has(tag.key)) tags.set(tag.key, { ...tag, sources: new Set() });
       tags.get(tag.key).sources.add(source);
@@ -127,7 +127,7 @@ let tagOptions = new Map();
 function renderTagMenu() {
   const query = catalogTags.fold($('#tag-search').value);
   const alias = catalogTags.keyFor(query);
-  const matches = [...tagOptions].filter(([key, label]) => key.includes(query) || key === alias || catalogTags.fold(label).includes(query));
+  const matches = [...tagOptions].filter(([key, label]) => catalogTags.matches(key, query) || key === alias || catalogTags.fold(label).includes(query));
   $('#tag-options').innerHTML = matches.length ? matches.map(([key, label]) =>
     `<label class="tag-choice"><input type="checkbox" data-tag-option value="${attribute(key)}" ${state.tags.has(key) ? 'checked' : ''}> <span>${esc(label)}</span></label>`).join('') :
     `<p class="hint">${esc(t('没有找到标签'))}</p>`;
@@ -481,6 +481,7 @@ function settings() {
     <div class="settings-row"><div><h3>${esc(t('扫描现有目录'))}</h3><p class="hint">${esc(state.root)}</p></div>${button(t('重新扫描'), 'refresh', 'rescan')}</div>
     <div class="settings-row"><div><h3>${esc(t('游戏在线资料'))}</h3><p class="hint">${esc(t('搜索 VNDB 和 DLsite，补齐标题对应的资料。'))}</p></div>${button(state.scraping ? t('正在刮削…') : t('批量刮削'), 'spark', 'scrape-batch', { disabled: state.scraping })}</div>
     <div class="settings-row"><div><h3>${esc(t('制作方与标签'))}</h3><p class="hint">${esc(t('更新商店、2DFan、GGBases 和 VNDB 标签。'))}</p></div>${button(state.cataloguing ? t('正在更新…') : t('更新标签'), 'refresh', 'catalog-batch', { disabled: state.cataloguing })}</div>
+    <div class="settings-row"><div><h3>${esc(t('标签译表'))}</h3><p class="hint">${esc(t('检查最新译名，继续使用已缓存的译表。'))}</p></div>${button(state.refreshingTranslations ? t('正在更新…') : t('更新译表'), 'refresh', 'tag-translation-refresh', { disabled: state.refreshingTranslations })}</div>
     <div class="settings-row"><div><h3>${esc(t('未分级或成人封面'))}</h3><p class="hint">${esc(t('关闭时使用图案占位。'))}</p></div><label class="check"><input id="show-unrated" type="checkbox" ${state.showUnrated ? 'checked' : ''}> ${esc(t('显示封面'))}</label></div>
     <div class="settings-row"><div><h3>${esc(t('键盘快捷键'))}</h3><p class="hint">${esc(t('聚焦搜索与打开导入。'))}</p></div><div class="inline"><kbd>Ctrl K</kbd><kbd>Ctrl I</kbd></div></div>`,
     button(t('完成'), '', 'close'), { mode: 'settings' });
@@ -562,6 +563,30 @@ async function updateCatalog() {
   }
 }
 
+function applyTagTranslations(dictionary) {
+  catalogTags.install(dictionary);
+  state.tags = new Set([...state.tags].map(catalogTags.keyFor));
+  render();
+  if (dialogMode.startsWith('detail:')) detail(item(dialogMode.slice('detail:'.length)));
+}
+
+async function refreshTagTranslations(force = false) {
+  if (state.refreshingTranslations) return;
+  state.refreshingTranslations = true;
+  if (force && dialogMode === 'settings') settings();
+  try {
+    const dictionary = await api['tag-translations'](force);
+    applyTagTranslations(dictionary);
+    if (force) {
+      if (dictionary.unavailable.length) notify(t('暂时无法更新这些译表：{sources}', { sources: dictionary.unavailable.join(', ') }), true);
+      else notify(t('已更新标签译表'));
+    }
+  } finally {
+    state.refreshingTranslations = false;
+    if (dialogMode === 'settings') settings();
+  }
+}
+
 const actions = {
   import: () => importDialog(),
   detail: id => detail(item(id)),
@@ -571,6 +596,7 @@ const actions = {
   'source-open': id => api['source-open'](id),
   'catalog-source': (id, node) => api['source-open'](id, node.dataset.ref),
   'catalog-batch': updateCatalog,
+  'tag-translation-refresh': () => refreshTagTranslations(true),
   'clear-filters': () => { state.maker = ''; state.tagSource = ''; state.tags.clear(); render(); if ($('#tag-picker').open) renderTagMenu(); },
   'remove-tag': key => { state.tags.delete(key); render(); if ($('#tag-picker').open) renderTagMenu(); },
   'filter-detail-tag': key => {
@@ -799,10 +825,7 @@ window.addEventListener('languagechange', () => {
 });
 api.onWorkspaceBusy(message => notify(locale.message(message), true));
 refresh({ prefs: true }).catch(error => notify(errorText(error), true));
-api['tag-translations']().then(dictionary => {
-  if (!dictionary.length) return;
-  catalogTags.install(dictionary);
-  state.tags = new Set([...state.tags].map(catalogTags.keyFor));
-  render();
-  if (dialogMode.startsWith('detail:')) detail(item(dialogMode.slice('detail:'.length)));
-}).catch(() => {});
+api['tag-translations'](false, true)
+  .then(applyTagTranslations, () => {})
+  .then(() => refreshTagTranslations())
+  .catch(() => {});

@@ -53,7 +53,7 @@ async function lookup(ids) {
     const bundle = ids.slice(index, index + 10);
     const filter = idFilter(bundle);
     const result = await kana('vn', {
-      filters: filter, fields: 'id,title,aliases,titles.title,developers.name,developers.original,extlinks.url,tags.name,tags.rating,tags.spoiler', results: 10
+      filters: filter, fields: 'id,title,aliases,titles.title,developers.name,developers.original,extlinks.url,tags.id,tags.name,tags.rating,tags.spoiler', results: 10
     }).catch(() => null);
     for (const vn of result?.results || []) entries.set(vn.id, vn);
     for (let page = 1; page <= 4; page++) {
@@ -100,13 +100,20 @@ function titleQuery(item, vn) {
 
 async function storeData(store) {
   if (store.source === 'DLsite') {
-    const $ = await html(store.url);
+    const page = new URL(store.url);
+    page.searchParams.set('locale', 'ja_JP');
+    const $ = await html(page);
     if (!$('#work_name').text().trim()) throw new Error('DLsite 商品页不可用');
-    const genre = $('dd a[href*="/genre/"][href*="work.genre"], #work_genre a').map((_, a) => $(a).text()).get();
+    const genres = $('dd a[href*="/genre/"][href*="work.genre"], #work_genre a').toArray();
+    const names = genres.map(a => clean($(a).text()));
+    const tagIds = Object.fromEntries(genres.flatMap((a, i) => {
+      const id = $(a).attr('href')?.match(/\/genre\/(\d+)(?:\/|$)/u)?.[1];
+      return id && names[i] ? [[names[i], id]] : [];
+    }));
     const formats = $('dt').filter((_, tag) => /^(作品形式|作品タイプ)$/.test(clean($(tag).text())))
       .next('dd').find('a').map((_, a) => $(a).text()).get();
     const maker = ($('meta[property="og:title"]').attr('content') || '').match(/\[([^\]]+)\]\s*\|\s*DLsite/i)?.[1] || '';
-    return { ...store, tags: unique([...formats, ...genre]), maker: clean(maker) };
+    return { ...store, tags: unique([...formats, ...names]), tagIds, maker: clean(maker) };
   }
   const pages = [
     html(store.url + '?l=schinese'),
@@ -312,11 +319,15 @@ async function enrich(library, { force = false, notify, only = [], ggOnly = fals
         } catch { failed = true; if (!gg) ggStatus = 'source-unavailable'; }
       }
       const makers = ggOnly ? { makers: prior.makers || [], aliases: prior.aliases || [] } : makerNames(row, vn, storeList, fan);
-      const vndb = vn ? unique(vn.tags.filter(tag => tag.rating >= 1.5 && !tag.spoiler).sort((a, b) => b.rating - a.rating).slice(0, 20).map(tag => tag.name)) : prior.vndb || [];
+      const vndbTags = vn?.tags.filter(tag => tag.rating >= 1.5 && !tag.spoiler).sort((a, b) => b.rating - a.rating).slice(0, 20);
+      const vndb = vndbTags ? unique(vndbTags.map(tag => tag.name)) : prior.vndb || [];
+      const vndbTagIds = vndbTags
+        ? Object.fromEntries(vndbTags.filter(tag => /^g\d+$/u.test(tag.id) && tag.name).map(tag => [clean(tag.name), tag.id]))
+        : prior.vndbTagIds;
       try {
         const current = library.get(row.id);
         if (current.metadata?.ref === row.metadata?.ref) {
-          library.write({ ...current, catalog: { ...makers, stores: storeList, twoDFan: fan, twoDFanStatus: status, ggbases: gg, ggbasesStatus: ggStatus, vndb, checkedAt: new Date().toISOString() } });
+          library.write({ ...current, catalog: { ...makers, stores: storeList, twoDFan: fan, twoDFanStatus: status, ggbases: gg, ggbasesStatus: ggStatus, vndb, vndbTagIds, checkedAt: new Date().toISOString() } });
         }
       } catch { failed = true; }
       summary.done++;
