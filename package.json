@@ -1,0 +1,14 @@
+{
+  "name": "trove",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local game and tool library for Windows.",
+  "scripts": {
+    "start": "Trove.exe",
+    "scrape": "node scrape-cli.cjs",
+    "catalog": "node catalog-cli.cjs"
+  },
+  "dependencies": {
+    "cheerio": "1.2.0"
+  }
+}

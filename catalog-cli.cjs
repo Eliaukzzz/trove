@@ -1,0 +1,10 @@
+const { Library } = require('./library.cjs');
+const { enrich } = require('./catalog.cjs');
+
+const library = new Library();
+library.seed();
+enrich(library, { force: process.argv.includes('--refresh'), ggOnly: process.argv.includes('--ggbases'), notify: ({ done, total, title, status }) => {
+  console.log(`[${done}/${total}] ${title} · ${status}`);
+} }).then(summary => console.log(JSON.stringify(summary)))
+  .catch(error => { console.error(error); process.exitCode = 1; })
+  .finally(() => library.db.close());

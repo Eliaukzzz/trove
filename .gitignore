@@ -1,0 +1,16 @@
+/data/
+/node_modules/
+/*.exe
+/*.ico
+/*.lnk
+/archive.cjs
+/main.cjs
+/preload.cjs
+/dist/
+/build/
+*.sqlite
+*.sqlite-*
+*.db
+*.log
+.env
+.env.*
