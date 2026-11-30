@@ -1,26 +1,28 @@
 # Trove
 
-面向 Windows 的本地游戏与工具库。把散落在不同目录里的游戏、启动脚本和快捷方式收进同一个界面，按封面浏览，找到后直接启动。
+**English** · [简体中文](README.zh-CN.md)
 
-[快速开始](#快速开始) · [日常使用](#日常使用) · [数据与备份](#数据与备份) · [展示作品与封面来源](docs/showcase.md)
+Trove is a Windows desktop library for the games and tools you already have. Browse by cover, find the right edition, and launch it from one place.
 
-![Trove 深色主题。首页展示 CLANNAD 和另外五部全年龄视觉小说](docs/library-dark.jpg)
+[Quick start](#quick-start) · [Using Trove](#using-trove) · [Data and backups](#data-and-backups) · [Preview credits](docs/showcase.md)
 
-[查看浅色主题](docs/library-light.jpg)。预览以《CLANNAD》为主图，封面是为展示制作的原创插画。
+![Trove in dark mode, featuring CLANNAD and five other Key visual novels](docs/library-dark.jpg)
 
-## Trove 能做什么
+[View the light theme](docs/library-light.jpg). The previews use official Steam cover art and a separate demo library.
 
-| 功能 | 使用方式 |
+## Features
+
+| Feature | What you can do |
 | --- | --- |
-| **快速入库** | 拖入文件或文件夹、从选择器多选，也可以粘贴路径。导入预览可以逐项勾选。 |
-| **整理与查找** | 用分类、收藏和搜索管理游戏与工具。可以组合制作方、标签来源和多个标签，也可从详情点标签筛选。 |
-| **按需浏览** | 在网格和列表之间切换，按名称、加入时间、最近启动或发行日期排序。 |
-| **补齐资料** | 从 Steam、DLsite 或 VNDB 查找作品资料。设置中的「更新标签」可补充商店、2DFan、GGBases 和 VNDB 标签。 |
-| **启动与外观** | 从卡片或详情启动游戏，可编辑启动文件、工作目录和参数。支持浅色、深色和跟随系统。 |
+| **Quick import** | Drop folders or files, select several in the file picker, or paste a path. Review the proposed entries before importing. |
+| **Search and organize** | Group entries by category, favorite games, and filter by developer, tag source, or multiple tags. Click a tag in an entry’s details to filter the library. |
+| **Browse your way** | Switch between grid and list views. Sort by title, date added, last launch, or release date. |
+| **Fill in metadata** | Look up a title or edition on Steam, DLsite, or VNDB. The tag updater also collects tags from 2DFan and GGBases. |
+| **Launch and customize** | Launch from a card or its details, or edit the executable, arguments, and working directory. Choose light, dark, or system appearance. |
 
-## 快速开始
+## Quick start
 
-准备 Windows、[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)、Node.js 22.13 或更新版本，以及 [Go](https://go.dev/dl/)（版本见 [go.mod](go.mod)）。以下命令可在 PowerShell 中运行。
+On Windows, install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), Node.js 22.13 or later, and the [Go version in `go.mod`](go.mod). Then run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/Eliaukzzz/trove.git
@@ -30,31 +32,33 @@ go build -tags desktop,production -ldflags '-H windowsgui' -o Trove.exe .
 .\Trove.exe
 ```
 
-构建后的 `Trove.exe` 和旁边的 Node.js 源码、`node_modules` 一起运行。首次打开后，按 **Ctrl+I** 导入一个已安装游戏的文件夹或启动文件。
+Keep `Trove.exe` alongside the Node.js source files and `node_modules`. On first launch, press **Ctrl+I** and select an installed game’s folder or launch file.
 
-## 日常使用
+## Using Trove
 
-1. **导入并核对入口。** 拖入文件夹或按 **Ctrl+I** 打开快捷导入。Trove 会识别可能的启动文件。若有多个候选，在「待核对入口」或条目详情的「编辑」里选择。Windows 快捷方式使用自身的参数和工作目录。
-2. **补全作品资料。** 在详情点「刮削资料」，按名称、来源链接或作品编号查询，确认版本后应用。批量查找入口在「待补资料」，标签更新入口在设置。
-3. **找到下一部想玩的作品。** 按 **Ctrl+K** 搜索名称、制作方或版本。用制作方和标签缩小范围，多选标签时条目需同时符合所选标签。点卡片上的启动按钮，最近启动时间会更新。
+1. **Import and check the launch file.** Drag in a folder or press **Ctrl+I**. Trove suggests possible launch files. If there are several candidates, check **待核对入口** (launch targets to review) or open the entry’s edit form. Windows shortcuts use their own arguments and working directory.
+2. **Look up an edition.** Open **刮削资料** (metadata lookup) in the entry’s details. Search by title, source link, or ID, then check the edition before applying it. Use **待补资料** for batch lookup and **更新标签** in Settings to refresh tags.
+3. **Find and launch a game.** Press **Ctrl+K** to search by title, developer, or version. An entry must match every selected tag when you select more than one. Launching from a card updates its last-launch time.
 
-若目录已经按下方结构分类，Trove 可扫描现有目录。库根目录默认是应用文件夹的上一级，也可以在启动前设置 `TROVE_LIBRARY_ROOT`。
+Trove can also scan an existing collection with this directory layout. The library root defaults to the parent of the application folder. Set `TROVE_LIBRARY_ROOT` before launching to use a different root.
 
 ```text
-游戏库根目录/
+Library/
 ├── 01-游戏/
-│   └── 视觉小说/
-│       └── 某个游戏/
+│   └── Visual Novels/
+│       └── A Game/
 └── 04-工具/
-    └── 某个工具/
+    └── A Utility/
 ```
 
-## 数据与备份
+## Data and backups
 
-默认数据目录为应用旁的 `data/`。其中 `library.sqlite` 保存条目、收藏、启动记录和显示偏好，`covers/` 保存封面缓存。关掉 Trove 后可以备份数据目录。用 `TROVE_DATA_DIR` 可指定其他位置，库外导入的条目保留绝对路径。在线刮削需要网络，已缓存的资料和封面可以离线查看。
+By default, Trove writes to `data/` next to the executable. `library.sqlite` stores entries, favorites, launch history, and preferences. `covers/` stores cached artwork. Close Trove before backing up the data directory. Set `TROVE_DATA_DIR` to choose another location. Entries imported from outside the library root are stored with absolute paths.
 
-## 项目结构
+Metadata lookup requires a network connection. Cached metadata and covers are available offline.
 
-Wails 和 WebView2 提供桌面窗口与系统文件选择器。`library.cjs` 管理 SQLite 索引，`metadata.cjs` 和 `catalog.cjs` 负责作品资料与标签。
+## Project layout
 
-问题或建议可以发到 [GitHub Issues](https://github.com/Eliaukzzz/trove/issues)。
+Wails and WebView2 provide the desktop window and native file dialogs. `library.cjs` manages the SQLite index. `metadata.cjs` and `catalog.cjs` handle metadata and tags.
+
+Report bugs or suggest improvements in [GitHub Issues](https://github.com/Eliaukzzz/trove/issues).
