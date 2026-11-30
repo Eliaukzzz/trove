@@ -5,8 +5,10 @@ const { DatabaseSync } = require('node:sqlite');
 
 const root = path.resolve(process.env.TROVE_LIBRARY_ROOT || process.env.BUTTER_LIBRARY_ROOT || path.join(__dirname, '..'));
 const data = path.resolve(process.env.TROVE_DATA_DIR || process.env.BUTTER_DATA_DIR || path.join(__dirname, 'data'));
-const games = '01-游戏';
-const tools = '04-工具';
+const libraryDirectories = { games: ['Games', '01-游戏'], tools: ['Tools', '04-工具'] };
+const defaultCategory = 'Uncategorized';
+const toolsCategory = 'Utilities';
+const legacyCategories = { 未分类: defaultCategory, 辅助工具: toolsCategory };
 const launchTypes = new Set(['.exe', '.lnk', '.bat', '.cmd', '.html', '.htm', '.url']);
 const importTypes = new Set([...launchTypes, '.apk', '.zip', '.7z', '.rar', '.iso']);
 function localRules() {
@@ -16,7 +18,7 @@ function localRules() {
     throw error;
   }
 }
-const { toolInfo = {}, nested = {}, knownLaunch = {}, collections = {} } = localRules();
+const { toolInfo = {}, nested = {}, knownLaunch = {}, collections = {}, metadataAliases = {} } = localRules();
 const excluded = /^(?:_?commonredist|__unpack__|node_modules|dlss5.*|assets?|locales|resources|standalone|mono.*|dotnet|lib|plugins?|(?:game)?data|www|nwjs|tool|mtool|(?:video|movie|sound|audio|voice)s?|(?:save|savedata|saves)|manual|docs?|runtime.*|.*_data|.*备份.*|.*补丁.*|.*patch.*|.*存档.*|.*特典.*|.*声明.*|.*资源看我.*|.*(?:assetbundle|dnspy|tooltoedit).*)$/i;
 const helper = /^(?:unins\d*|uninstall.*|install(?:er)?|setup.*|patch(?:er)?|.*(?:crashhandler|crashreport|update[r]?|subprocess|notification_helper|chromedriver|steamless|checksum|config|delfile|uninst|remove|ファイル破損|エンジン設定|アンインストール|セーブデータ|检查更新|移除工具|环境信息).*)$/i;
 const wrapper = /^(?:boot|startup|bootmenu|launcher|startmenu|setting|settings|legui|leproc|steamclient|nw|nwjc|pythonw?|reipatcher|checkdisk|anticheat)$/i;
@@ -97,11 +99,12 @@ function infer(folder, explicit = '') {
 }
 function inventory() {
   const rows = [];
-  for (const group of dirs(path.join(root, games))) {
+  const folders = names => names.flatMap(name => dirs(path.join(root, name)));
+  for (const group of folders(libraryDirectories.games)) {
     for (const folder of dirs(group)) {
       const category = path.basename(group);
       const inherited = nested[path.basename(folder)];
-      const collection = category.startsWith('合集_') || Object.hasOwn(collections, path.basename(folder));
+      const collection = /^(?:合集_|Collection - )/i.test(category) || Object.hasOwn(collections, path.basename(folder));
       const sub = collection ? dirs(folder) : [];
       if (sub.length) {
         for (const child of sub) rows.push(previewFolder(child, 'game', collections[path.basename(folder)] || category));
@@ -111,7 +114,7 @@ function inventory() {
       } else rows.push(previewFolder(folder, 'game', category));
     }
   }
-  for (const folder of dirs(path.join(root, tools))) rows.push(previewFolder(folder, 'tool', '辅助工具'));
+  for (const folder of folders(libraryDirectories.tools)) rows.push(previewFolder(folder, 'tool', toolsCategory));
   return rows;
 }
 function previewFolder(folder, kind, category) {
@@ -135,7 +138,7 @@ function imports(paths, kind, category, batch) {
     const parent = s.isDirectory() ? name : path.dirname(name);
     const folders = batch && s.isDirectory() ? dirs(parent).filter(dir => !excluded.test(path.basename(dir))) : [parent];
     for (const folder of folders) {
-      let row = previewFolder(folder, kind, category || (kind === 'tool' ? '辅助工具' : '未分类'));
+      let row = previewFolder(folder, kind, category || (kind === 'tool' ? toolsCategory : defaultCategory));
       if (s.isFile()) {
         const explicit = stored(name);
         row = { ...row, identity: explicit, title: titleFrom(path.basename(name, path.extname(name))), review: false };
@@ -186,6 +189,7 @@ class Library {
   category(name) {
     name = String(name || '').trim().slice(0, 70);
     if (!name) throw Error('请输入分类名称。');
+    if (Object.hasOwn(legacyCategories, name)) name = legacyCategories[name];
     this.db.prepare('INSERT OR IGNORE INTO categories VALUES (?)').run(name);
     return name;
   }
@@ -195,9 +199,9 @@ class Library {
   }
 
   alterCategory(before, after) {
-    if (before === '未分类') throw Error('未分类是默认分类。');
+    if (before === defaultCategory || before === '未分类') throw Error('未分类是默认分类。');
     return this.transaction(() => {
-      const name = this.category(after || '未分类');
+      const name = this.category(after || defaultCategory);
       if (name === before) return;
       for (const item of this.list().filter(item => item.category === before)) this.write({ ...item, category: name });
       this.db.prepare('DELETE FROM categories WHERE name = ?').run(before);
@@ -235,7 +239,7 @@ class Library {
         this.db.prepare('DELETE FROM ignored WHERE path_key = ?').run(pathKey);
         const now = new Date().toISOString();
         added.push(this.write({
-          ...row, id: randomUUID(), category: this.category(row.category || '未分类'), addedAt: now,
+          ...row, id: randomUUID(), category: this.category(row.category || defaultCategory), addedAt: now,
           lastLaunch: '', launches: 0, favorite: false, args: '', cwd: '',
           metadata: null, scrape: row.kind === 'game' ? 'new' : '', notes: row.note || ''
         }));
@@ -273,7 +277,7 @@ class Library {
     if (old.identity && row.launch !== old.launch && row.launch) row.identity = stored(full(row.launch));
     const duplicate = this.duplicate(row);
     if (duplicate && duplicate.id !== id) throw Error('该文件夹已在库中。');
-    row.category = this.category(row.category || '未分类');
+    row.category = this.category(row.category || defaultCategory);
     for (const name of ['folder', 'launch', 'cwd']) if (row[name]) row[name] = stored(full(row[name]));
     if (row.launch !== old.launch || row.cwd !== old.cwd || change.confirmLaunch === true) row.review = false;
     if (row.folder !== old.folder) row.candidates = candidates(full(row.folder));
@@ -294,17 +298,29 @@ class Library {
     return this.transaction(() => {
       if (this.duplicate(row)) throw Error('此条目已重新导入。');
       this.db.prepare('DELETE FROM ignored WHERE path_key=?').run(rowKey(row));
-      return this.write({ ...row, category: this.categories().includes(row.category) ? row.category : '未分类' });
+      const category = Object.hasOwn(legacyCategories, row.category) ? legacyCategories[row.category] : row.category;
+      return this.write({ ...row, category: this.categories().includes(category) ? category : defaultCategory });
     });
   }
 
   seed() {
+    const oldCategories = new Set(this.categories());
+    const obsolete = Object.entries(legacyCategories).filter(([old]) => oldCategories.has(old));
+    if (obsolete.length) this.transaction(() => {
+      const update = this.db.prepare("UPDATE items SET value = json_set(value, '$.category', ?) WHERE json_extract(value, '$.category') = ?");
+      const remove = this.db.prepare('DELETE FROM categories WHERE name = ?');
+      for (const [old, name] of obsolete) {
+        this.category(name);
+        update.run(name, old);
+        remove.run(old);
+      }
+    });
     if (!this.setting('seeded')) {
-      this.category('未分类');
+      this.category(defaultCategory);
       this.add(inventory(), { rescan: true });
       this.setting('seeded', true);
     }
   }
 }
 
-module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom };
+module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, libraryDirectories, metadataAliases };

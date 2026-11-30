@@ -25,7 +25,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-//go:embed index.html style.css renderer.js wails-bridge.js
+//go:embed index.html style.css locale.js renderer.js wails-bridge.js
 var assets embed.FS
 
 var coverName = regexp.MustCompile(`^[a-f0-9]{32}\.(jpg|png|webp|avif)$`)
@@ -170,7 +170,7 @@ func (a *App) Call(action string, args []json.RawMessage) (json.RawMessage, erro
 	return reply.Result, nil
 }
 
-func (a *App) Pick(kind, start string) ([]string, error) {
+func (a *App) Pick(kind, start, language string) ([]string, error) {
 	dir := a.library
 	if start != "" {
 		if !filepath.IsAbs(start) {
@@ -183,18 +183,22 @@ func (a *App) Pick(kind, start string) ([]string, error) {
 			}
 		}
 	}
-	dialog := runtime.OpenDialogOptions{DefaultDirectory: dir, Title: "选取启动文件或快捷方式"}
+	fileTitle, folderTitle, supported, allFiles := "Select launch files or shortcuts", "Select folder", "Launch files and shortcuts", "All files"
+	if language == "zh-CN" {
+		fileTitle, folderTitle, supported, allFiles = "选取启动文件或快捷方式", "选取文件夹", "游戏与工具入口", "所有文件"
+	}
+	dialog := runtime.OpenDialogOptions{DefaultDirectory: dir, Title: fileTitle}
 	var selected string
 	var err error
 	switch kind {
 	case "folder":
-		dialog.Title = "选取文件夹"
+		dialog.Title = folderTitle
 		selected, err = runtime.OpenDirectoryDialog(a.ctx, dialog)
 	case "file", "bulk", "save":
 		if kind != "save" {
 			dialog.Filters = []runtime.FileFilter{
-				{DisplayName: "游戏与工具入口", Pattern: "*.exe;*.lnk;*.bat;*.cmd;*.url;*.html;*.htm;*.apk;*.zip;*.7z;*.rar;*.iso"},
-				{DisplayName: "所有文件", Pattern: "*.*"},
+				{DisplayName: supported, Pattern: "*.exe;*.lnk;*.bat;*.cmd;*.url;*.html;*.htm;*.apk;*.zip;*.7z;*.rar;*.iso"},
+				{DisplayName: allFiles, Pattern: "*.*"},
 			}
 		}
 		if kind == "bulk" {

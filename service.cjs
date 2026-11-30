@@ -29,6 +29,7 @@ function createService(system, emit) {
   }));
   handle('preferences', value => {
     const keys = ['sort', 'view', 'direction', 'showUnrated', 'themeMode'];
+    if (['system', 'en', 'zh-CN'].includes(value.languageMode)) keys.push('languageMode');
     return library.setting('preferences', { ...library.setting('preferences'), ...Object.fromEntries(keys.filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]])) });
   });
   if (system.pick) handle('pick', system.pick);

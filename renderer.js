@@ -1,4 +1,5 @@
 const api = window.trove;
+const t = locale.t;
 const $ = selector => document.querySelector(selector);
 const dialog = $('#dialog');
 const main = $('#main');
@@ -33,8 +34,8 @@ const icons = {
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${icons[name] || ''}</svg>`;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const attribute = esc;
-const date = value => value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
-const collator = new Intl.Collator('zh-Hans-u-co-pinyin', { numeric: true, sensitivity: 'base' });
+const date = value => value ? new Intl.DateTimeFormat(locale.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
+let collator;
 const sections = {
   all: ['我的游戏库', '全部游戏', 'GAME LIBRARY', 'game'],
   recent: ['最近启动', '启动记录', 'RECENTLY PLAYED', 'clock'],
@@ -45,9 +46,15 @@ const sections = {
 };
 const state = {
   category: '', section: 'all', items: [], categories: [], sort: 'alpha', direction: 'asc',
-  view: 'grid', showUnrated: true, themeMode: 'system', maker: '', tagSource: '', tags: new Set(),
+  view: 'grid', showUnrated: true, themeMode: 'system', languageMode: 'system', maker: '', tagSource: '', tags: new Set(),
   scraping: false, cataloguing: false
 };
+function applyLocale() {
+  locale.use(state.languageMode);
+  collator = new Intl.Collator(locale.language, { numeric: true, sensitivity: 'base' });
+  locale.apply();
+}
+applyLocale();
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   document.documentElement.dataset.theme = state.themeMode === 'system' ? (systemTheme.matches ? 'dark' : 'light') : state.themeMode;
@@ -65,13 +72,17 @@ const button = (label, glyph, action, opts = {}) =>
   `<button type="button" class="button ${opts.class || ''}" data-go="${action}" ${opts.id ? `data-id="${attribute(opts.id)}"` : ''} ${opts.disabled ? 'disabled' : ''}>${glyph ? icon(glyph) : ''}${esc(label)}</button>`;
 const mini = (label, glyph, action, id = '', extra = '') =>
   `<button type="button" class="icon-button ${extra}" title="${attribute(label)}" aria-label="${attribute(label)}" data-go="${action}" data-id="${attribute(id)}">${icon(glyph)}</button>`;
-const categoryName = name => name.replace(/^(系列|合集)_/, '');
+const categoryName = name => {
+  const value = name.replace(/^(?:(?:系列|合集)_|(?:Series|Collection) - )/, '');
+  const defaults = { Uncategorized: '未分类', Utilities: '辅助工具' };
+  return t(Object.hasOwn(defaults, value) ? defaults[value] : value);
+};
 const item = id => state.items.find(entry => entry.id === id);
 const meta = row => row.metadata || {};
 const launchable = row => row.launch && row.launchExists;
 const reviewLaunch = row => !row.archive && !row.archiveJob && (!launchable(row) || row.review);
 const getValue = (row, field) => row.overrides?.includes(field) ? row[field] : row[field] || meta(row)[field] || '';
-const scrapeMessage = stage => ({ new: '未刮削', review: '待手动确认', unmatched: '未找到匹配', error: '来源暂不可用' })[stage] || '未刮削';
+const scrapeMessage = stage => ({ new: t('未刮削'), review: t('待手动确认'), unmatched: t('未找到匹配'), error: t('来源暂不可用') })[stage] || t('未刮削');
 const theme = title => [...title].reduce((sum, char) => sum + char.codePointAt(0), 0) % 7;
 function cover(row) {
   const art = row.coverAsset || meta(row);
@@ -105,14 +116,14 @@ function renderTagMenu() {
   const matches = [...tagOptions].filter(([name]) => name.includes(query));
   $('#tag-options').innerHTML = matches.length ? matches.map(([key, label]) =>
     `<label class="tag-choice"><input type="checkbox" data-tag-option value="${attribute(key)}" ${state.tags.has(key) ? 'checked' : ''}> <span>${esc(label)}</span></label>`).join('') :
-    '<p class="hint">没有找到标签</p>';
+    `<p class="hint">${esc(t('没有找到标签'))}</p>`;
 }
 
 function renderFilters() {
   const rows = state.items.filter(row => row.kind === 'game' && (!state.category || row.category === state.category));
   const allMakers = new Map(rows.flatMap(row => makers(row).map(name => [textFold(name), name])));
   if (state.maker && state.maker !== '@missing' && !allMakers.has(state.maker)) allMakers.set(state.maker, state.maker);
-  const makerHtml = option('', state.maker, '全部制作方') + option('@missing', state.maker, '未标注制作方') +
+  const makerHtml = option('', state.maker, t('全部制作方')) + option('@missing', state.maker, t('未标注制作方')) +
     [...allMakers].sort(collateNames).map(([key, label]) => option(key, state.maker, label)).join('');
   const select = $('#maker-filter');
   if (select.dataset.options !== makerHtml) { select.dataset.options = makerHtml; select.innerHTML = makerHtml; }
@@ -151,15 +162,15 @@ function nav() {
   };
   const groupLink = key => {
     const [, title, , glyph] = sections[key];
-    const name = { all: '全部游戏', recent: '最近启动', favorites: '收藏', tools: '工具', pending: '待补资料', review: '待核对入口' }[key];
+    const name = { all: t('全部游戏'), recent: t('最近启动'), favorites: t('收藏'), tools: t('工具'), pending: t('待补资料'), review: t('待核对入口') }[key];
     const selected = state.section === key && !state.category;
-    return `<button class="navrow ${selected ? 'active' : ''}" data-section="${key}" ${selected ? 'aria-current="page"' : ''}>${icon(glyph)}<span class="nav-name">${name || title}</span><span class="nav-count">${counts[key]}</span></button>`;
+    return `<button class="navrow ${selected ? 'active' : ''}" data-section="${key}" ${selected ? 'aria-current="page"' : ''}>${icon(glyph)}<span class="nav-name">${name || t(title)}</span><span class="nav-count">${counts[key]}</span></button>`;
   };
-  const categories = state.categories.filter(name => name !== '辅助工具' || state.items.some(row => row.category === name && row.kind === 'game'));
+  const categories = state.categories.filter(name => !['Utilities', '辅助工具'].includes(name) || state.items.some(row => row.category === name && row.kind === 'game'));
   $('#nav').innerHTML = `
-    <div class="nav-section"><div class="nav-heading">我的库</div><nav class="navlist" aria-label="我的库">${['all', 'recent', 'favorites', 'tools'].map(groupLink).join('')}</nav></div>
-    <div class="nav-section"><div class="nav-heading">库维护</div><nav class="navlist" aria-label="库维护">${['pending', 'review'].map(groupLink).join('')}</nav></div>
-    <div class="nav-section"><div class="nav-heading">分类 ${mini('管理分类', 'plus', 'categories')}</div><nav class="navlist" aria-label="分类">${categories.map(name => {
+    <div class="nav-section"><div class="nav-heading">${esc(t('我的库'))}</div><nav class="navlist" aria-label="${attribute(t('我的库'))}">${['all', 'recent', 'favorites', 'tools'].map(groupLink).join('')}</nav></div>
+    <div class="nav-section"><div class="nav-heading">${esc(t('库维护'))}</div><nav class="navlist" aria-label="${attribute(t('库维护'))}">${['pending', 'review'].map(groupLink).join('')}</nav></div>
+    <div class="nav-section"><div class="nav-heading">${t('分类列表')} ${mini(t('管理分类'), 'plus', 'categories')}</div><nav class="navlist" aria-label="${attribute(t('分类列表'))}">${categories.map(name => {
       const selected = state.category === name;
       return `<button class="navrow ${selected ? 'active' : ''}" data-category="${attribute(name)}" title="${attribute(name)}" ${selected ? 'aria-current="page"' : ''}><span class="nav-dot"></span><span class="nav-name">${esc(categoryName(name))}</span><span class="nav-count">${state.items.filter(row => row.category === name).length}</span></button>`;
     }).join('')}</nav></div>`;
@@ -223,50 +234,52 @@ function hero() {
     const dev = getValue(featured, 'developer');
     const info = [...new Set([categoryName(featured.category), dev, getValue(featured, 'release')].filter(Boolean))].join(' · ');
     return `<div class="hero"><div class="hero-art"><img src="${attribute(cover(featured))}" alt="" decoding="async"></div>
-      <div class="hero-content"><div class="hero-label">${latest ? '上次启动' : '库中精选'}</div><h2>${esc(featured.title)}</h2><p>${esc(info)}</p>
-      <div class="hero-buttons">${launchable(featured) ? button('启动游戏', 'play', 'start', { id: featured.id, class: 'primary' }) : ''}${button('查看详情', 'info', 'detail', { id: featured.id, class: 'ghost' })}</div></div>
-      <span class="hero-tag">${esc(meta(featured).source || '本地')}</span></div>`;
+      <div class="hero-content"><div class="hero-label">${latest ? t('上次启动') : t('库中精选')}</div><h2>${esc(featured.title)}</h2><p>${esc(info)}</p>
+      <div class="hero-buttons">${launchable(featured) ? button(t('启动游戏'), 'play', 'start', { id: featured.id, class: 'primary' }) : ''}${button(t('查看详情'), 'info', 'detail', { id: featured.id, class: 'ghost' })}</div></div>
+      <span class="hero-tag">${esc(t(meta(featured).source || '本地'))}</span></div>`;
   }
-  return `<div class="hero"><div class="hero-art"><div class="hero-etching"></div></div><div class="hero-content"><div class="hero-label">本地收藏</div><h2>${games.length} 个游戏</h2><p>${state.items.length - games.length} 个工具 · ${games.filter(row => row.metadata).length} 个游戏已匹配在线资料</p><div class="hero-buttons">${button('查找游戏资料', 'spark', 'scrape-batch', { class: 'primary', disabled: state.scraping })}</div></div></div>`;
+  return `<div class="hero"><div class="hero-art"><div class="hero-etching"></div></div><div class="hero-content"><div class="hero-label">${esc(t('本地收藏'))}</div><h2>${t('{count} 个游戏', { count: games.length })}</h2><p>${t('{count} 个工具', { count: state.items.length - games.length })} · ${t('{count} 个游戏已匹配在线资料', { count: games.filter(row => row.metadata).length })}</p><div class="hero-buttons">${button(t('查找游戏资料'), 'spark', 'scrape-batch', { class: 'primary', disabled: state.scraping })}</div></div></div>`;
 }
 
 function card(row) {
   const showingRelease = state.sort === 'release' && row.kind === 'game';
-  const note = showingRelease ? releaseDate(row)?.label || '日期未录入' : row.archiveJob || row.archive ? '已归档' : !row.folderExists ? '路径失效' : !launchable(row) ? '无入口' : row.review ? '入口待核对' : state.section === 'pending' ? scrapeMessage(row.scrape) : state.sort === 'recent' || state.section === 'recent' ? (row.lastLaunch ? date(row.lastLaunch) : '未启动') : state.sort === 'added' ? date(row.addedAt) : (getValue(row, 'release').match(/^\d{4}/)?.[0] || row.version || '');
+  const note = showingRelease ? releaseDate(row)?.label || t('日期未录入') : row.archiveJob || row.archive ? t('已归档') : !row.folderExists ? t('路径失效') : !launchable(row) ? t('无入口') : row.review ? t('入口待核对') : state.section === 'pending' ? scrapeMessage(row.scrape) : state.sort === 'recent' || state.section === 'recent' ? (row.lastLaunch ? date(row.lastLaunch) : t('未启动')) : state.sort === 'added' ? date(row.addedAt) : (getValue(row, 'release').match(/^\d{4}/)?.[0] || row.version || '');
   return `<article class="card">
-    <button class="card-hit" data-go="detail" data-id="${attribute(row.id)}" aria-label="${attribute('查看详情 · ' + row.title)}" title="${attribute(row.title)}"></button>
+    <button class="card-hit" data-go="detail" data-id="${attribute(row.id)}" aria-label="${attribute(t('查看详情 · {title}', { title: row.title }))}" title="${attribute(row.title)}"></button>
     ${cardArt(row)}<div class="card-body"><h3 class="card-name">${esc(row.title)}</h3>
     <div class="card-meta"><span>${esc(getValue(row, 'developer') || categoryName(row.category))}</span><span class="${!showingRelease && reviewLaunch(row) ? 'state-warn' : ''}">${esc(note)}</span></div></div>
-    <div class="card-actions">${launchable(row) ? mini('启动', 'play', 'start', row.id) : ''}${mini(row.favorite ? '移除收藏' : '收藏', 'star', 'favorite', row.id, row.favorite ? 'starred' : '')}</div>
+    <div class="card-actions">${launchable(row) ? mini(t('启动'), 'play', 'start', row.id) : ''}${mini(row.favorite ? t('移除收藏') : t('收藏'), 'star', 'favorite', row.id, row.favorite ? 'starred' : '')}</div>
   </article>`;
 }
 
 function render() {
   const [header, label, kicker] = sections[state.section];
-  const name = state.category ? categoryName(state.category) : header;
+  const name = state.category ? categoryName(state.category) : t(header);
   $('#location').textContent = state.root;
-  $('#breadcrumb').innerHTML = `<span>本地收藏</span><span class="slash">/</span><strong>${esc(state.category ? name : state.section === 'all' ? '游戏库' : name)}</strong>`;
+  $('#breadcrumb').innerHTML = `<span>${esc(t('本地收藏'))}</span><span class="slash">/</span><strong>${esc(state.category ? name : state.section === 'all' ? t('游戏库') : name)}</strong>`;
   $('#section-title').textContent = name;
-  $('#section-kicker').textContent = state.category ? 'COLLECTION' : kicker;
+  $('#section-kicker').textContent = locale.language === 'en'
+    ? (state.category ? 'COLLECTION' : kicker)
+    : (state.category ? '分类' : '本地收藏');
   $('#library-filters').hidden = state.section === 'tools';
   if (state.section !== 'tools') renderFilters();
   $('#hero').innerHTML = hero();
   const count = visible();
-  $('#list-title').textContent = search.value.trim() ? '搜索结果' : state.category ? '分类条目' : label;
-  $('#result-count').textContent = count.length + ' 项';
+  $('#list-title').textContent = search.value.trim() ? t('搜索结果') : state.category ? t('分类条目') : t(label);
+  $('#result-count').textContent = t('{count} 项', { count: count.length });
   $('#sort').value = state.section === 'recent' && state.sort === 'alpha' ? 'recent' : state.sort;
   const direction = state.section === 'recent' && state.sort === 'alpha' ? 'desc' : state.direction;
   const order = $('[data-go="direction"]');
   order.innerHTML = icon(direction === 'asc' ? 'arrow-up' : 'arrow-down');
-  order.title = direction === 'asc' ? '当前升序，点击切换' : '当前降序，点击切换';
+  order.title = direction === 'asc' ? t('当前升序，点击切换') : t('当前降序，点击切换');
   document.querySelectorAll('[data-view]').forEach(el => el.setAttribute('aria-pressed', el.dataset.view === state.view));
   $('#items').classList.toggle('list', state.view === 'list');
   const pending = state.section === 'pending' && !search.value.trim() && count.length;
-  $('#items').innerHTML = (pending ? `<div class="pending-bar">${button(state.scraping ? '正在刮削…' : '批量刮削', 'spark', 'scrape-batch', { disabled: state.scraping })}<span>自动应用高置信度结果，其他候选可在详情中选择。</span></div>` : '') +
+  $('#items').innerHTML = (pending ? `<div class="pending-bar">${button(state.scraping ? t('正在刮削…') : t('批量刮削'), 'spark', 'scrape-batch', { disabled: state.scraping })}<span>${esc(t('自动应用高置信度结果，其他候选可在详情中选择。'))}</span></div>` : '') +
     (count.length ? count.map(card).join('') :
-      `<div class="empty">${icon(search.value || hasFilters() ? 'search' : sections[state.section][3])}<h3>${search.value || hasFilters() ? '找不到符合条件的条目' : '这里还没有条目'}</h3>
-        <p>${search.value ? '换个搜索词，或回到全部游戏搜索整个库。' : state.section === 'favorites' ? '点击游戏卡片上的星标，将它加入收藏。' : state.section === 'recent' ? '在 Trove 里启动游戏后，这里会显示最近记录。' : ''}</p>
-        ${hasFilters() ? button('清除筛选', 'close', 'clear-filters') : ''}${search.value ? button('清空搜索', 'close', 'clear-search') : !hasFilters() && (state.section === 'all' || state.category) ? button('快捷导入', 'plus', 'import') : ''}</div>`);
+      `<div class="empty">${icon(search.value || hasFilters() ? 'search' : sections[state.section][3])}<h3>${search.value || hasFilters() ? t('找不到符合条件的条目') : t('这里还没有条目')}</h3>
+        <p>${search.value ? t('换个搜索词，或回到全部游戏搜索整个库。') : state.section === 'favorites' ? t('点击游戏卡片上的星标，将它加入收藏。') : state.section === 'recent' ? t('在 Trove 里启动游戏后，这里会显示最近记录。') : ''}</p>
+        ${hasFilters() ? button(t('清除筛选'), 'close', 'clear-filters') : ''}${search.value ? button(t('清空搜索'), 'close', 'clear-search') : !hasFilters() && (state.section === 'all' || state.category) ? button(t('快捷导入'), 'plus', 'import') : ''}</div>`);
 }
 
 async function refresh({ prefs = false, draw = true } = {}) {
@@ -276,6 +289,7 @@ async function refresh({ prefs = false, draw = true } = {}) {
   if (prefs) {
     Object.assign(state, preferences);
     applyTheme();
+    applyLocale();
     api.nativeTheme?.(state.themeMode)?.catch(error => notify(errorText(error), true));
   }
   if (state.category && !state.categories.includes(state.category)) state.category = '';
@@ -294,19 +308,19 @@ function changeView(section, category = '') {
 function notify(message, failure = false, undoId = '') {
   const el = document.createElement('div');
   el.className = 'toast' + (failure ? ' error' : '');
-  el.innerHTML = icon(failure ? 'info' : 'check') + `<span>${esc(message)}</span>` + (undoId ? button('撤销', '', 'restore', { id: undoId }) : '');
+  el.innerHTML = icon(failure ? 'info' : 'check') + `<span>${esc(message)}</span>` + (undoId ? button(t('撤销'), '', 'restore', { id: undoId }) : '');
   $('#toasts').append(el);
   setTimeout(() => el.remove(), undoId ? 10000 : 4900);
 }
 
 function errorText(error) {
-  return String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  return locale.message(String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
 }
 
 function modal(title, body, foot = '', { mode = '', wide = false } = {}) {
   dialogMode = mode;
   dialog.classList.toggle('wide', wide);
-  dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2>${mini('关闭', 'close', 'close')}</div><div class="dialog-content">${body}</div>${foot ? `<div class="dialog-foot">${foot}</div>` : ''}`;
+  dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2>${mini(t('关闭'), 'close', 'close')}</div><div class="dialog-content">${body}</div>${foot ? `<div class="dialog-foot">${foot}</div>` : ''}`;
   if (!dialog.open) dialog.showModal();
 }
 
@@ -314,34 +328,34 @@ const pair = (label, value) => `<dt>${esc(label)}</dt><dd>${esc(value || '—')}
 function detail(row) {
   if (!row) return;
   const metadata = meta(row);
-  const sourceName = [metadata.source, metadata.ref].filter(Boolean).join(' · ');
-  const source = metadata.url ? `<dt>资料来源</dt><dd>${button(sourceName, 'external', 'source-open', { id: row.id, class: 'ghost' })}</dd>` :
-    sourceName ? pair('资料来源', sourceName) : row.kind === 'game' ? pair('资料状态', scrapeMessage(row.scrape)) : '';
+  const sourceName = [metadata.source && t(metadata.source), metadata.ref && t(metadata.ref)].filter(Boolean).join(' · ');
+  const source = metadata.url ? `<dt>${esc(t('资料来源'))}</dt><dd>${button(sourceName, 'external', 'source-open', { id: row.id, class: 'ghost' })}</dd>` :
+    sourceName ? pair(t('资料来源'), sourceName) : row.kind === 'game' ? pair(t('资料状态'), scrapeMessage(row.scrape)) : '';
   const description = getValue(row, 'description');
   const tags = tagGroups(row).map(entry => `<div class="source-tags">
     ${entry.ref ? `<button class="source-link" data-go="catalog-source" data-id="${attribute(row.id)}" data-ref="${attribute(entry.ref)}">${esc(entry.source)} ${icon('external')}</button>` : `<strong>${esc(entry.source)}</strong>`}
     <div>${entry.tags.map(tag => `<button class="filter-chip" data-go="filter-detail-tag" data-group="${attribute(entry.group)}" data-id="${attribute(textFold(tag))}">${esc(tag)}</button>`).join('')}</div></div>`).join('');
-  const labelStatus = { 'login-required': '当前需登录', 'source-unavailable': '请求失败', 'no-match': '无可靠匹配', 'no-verified-tags': '无可核实标签' };
+  const labelStatus = { 'login-required': t('当前需登录'), 'source-unavailable': t('请求失败'), 'no-match': t('无可靠匹配'), 'no-verified-tags': t('无可核实标签') };
   const issues = [
     ['2DFan', row.catalog?.twoDFanStatus],
     ['GGBases', row.catalog?.ggbasesStatus]
   ].filter(([, status]) => labelStatus[status]).map(([site, status]) => `${site} · ${labelStatus[status]}`);
-  const note = [row.scrapeNote, row.review ? '检测到多个可能的启动入口，可在编辑中选择。' : '', row.notes, !row.launchExists && row.launch ? '指定的启动文件已找不到。' : ''].filter(Boolean).join('\n');
+  const note = [row.scrapeNote, row.review ? t('检测到多个可能的启动入口，可在编辑中选择。') : '', row.notes, !row.launchExists && row.launch ? t('指定的启动文件已找不到。') : ''].filter(Boolean).map(locale.message).join('\n');
   const offline = row.archive || row.archiveJob;
-  const actions = (row.folderExists ? button('打开文件夹', 'folder', 'folder', { id: row.id }) : '') +
-    (row.kind === 'game' ? button('刮削资料', 'spark', 'scrape-one', { id: row.id }) : '') +
-    button('编辑', 'edit', 'edit', { id: row.id }) +
-    button(row.kind === 'game' ? '启动游戏' : '启动工具', 'play', 'start', { id: row.id, class: 'primary', disabled: !launchable(row) || launching.has(row.id) });
+  const actions = (row.folderExists ? button(t('打开文件夹'), 'folder', 'folder', { id: row.id }) : '') +
+    (row.kind === 'game' ? button(t('刮削资料'), 'spark', 'scrape-one', { id: row.id }) : '') +
+    button(t('编辑'), 'edit', 'edit', { id: row.id }) +
+    button(row.kind === 'game' ? t('启动游戏') : t('启动工具'), 'play', 'start', { id: row.id, class: 'primary', disabled: !launchable(row) || launching.has(row.id) });
   modal(row.title, `<div class="detail-summary">
-    ${cardArt(row, false)}<dl>${pair('分类', categoryName(row.category))}${pair('所在文件夹', row.folder)}
-    ${pair('启动入口', row.launch)}${pair('加入时间', date(row.addedAt))}${pair('最近启动', row.lastLaunch ? date(row.lastLaunch) + ` · ${row.launches} 次` : '尚未启动')}
-    ${row.kind === 'game' || makers(row).length ? pair('制作方', makers(row).join(' / ') || '未标注') : ''}${getValue(row, 'release') ? pair('发行日期', getValue(row, 'release')) : ''}${row.version ? pair('版本', row.version) : ''}
-    ${metadata.rating ? pair('VNDB 评分', (metadata.rating / 10).toFixed(1) + ' / 10') : ''}${source}${row.coverAsset?.credit ? pair('封面来源', row.coverAsset.credit) : ''}</dl></div>
-    ${offline ? '<p class="details-note">此条目已归档，请先恢复文件再启动。</p>' : ''}
-    ${tags ? `<section class="catalog-tags" aria-label="作品标签">${tags}</section>` : ''}
+    ${cardArt(row, false)}<dl>${pair(t('分类'), categoryName(row.category))}${pair(t('所在文件夹'), row.folder)}
+    ${pair(t('启动入口'), row.launch)}${pair(t('加入时间'), date(row.addedAt))}${pair(t('最近启动'), row.lastLaunch ? date(row.lastLaunch) + ' · ' + t('{count} 次启动', { count: row.launches }) : t('尚未启动'))}
+    ${row.kind === 'game' || makers(row).length ? pair(t('制作方'), makers(row).join(' / ') || t('未标注')) : ''}${getValue(row, 'release') ? pair(t('发行日期'), getValue(row, 'release')) : ''}${row.version ? pair(t('版本'), row.version) : ''}
+    ${metadata.rating ? pair(t('VNDB 评分'), (metadata.rating / 10).toFixed(1) + ' / 10') : ''}${source}${row.coverAsset?.credit ? pair(t('封面来源'), t(row.coverAsset.credit)) : ''}</dl></div>
+    ${offline ? `<p class="details-note">${esc(t('此条目已归档，请先恢复文件再启动。'))}</p>` : ''}
+    ${tags ? `<section class="catalog-tags" aria-label="${attribute(t('作品标签'))}">${tags}</section>` : ''}
     ${issues.length ? `<p class="details-note">${esc(issues.join('　·　'))}</p>` : ''}
     ${description ? `<p class="description">${esc(description)}</p>` : ''}${note && !row.archive ? `<p class="details-note">${esc(note)}</p>` : ''}`,
-    `<div class="push inline">${mini(row.favorite ? '移除收藏' : '收藏', 'star', 'favorite', row.id, row.favorite ? 'starred' : '')}${row.archive || row.archiveJob ? '' : mini('从库移除', 'trash', 'confirm-remove', row.id)}</div>
+    `<div class="push inline">${mini(row.favorite ? t('移除收藏') : t('收藏'), 'star', 'favorite', row.id, row.favorite ? 'starred' : '')}${row.archive || row.archiveJob ? '' : mini(t('从库移除'), 'trash', 'confirm-remove', row.id)}</div>
     ${actions}`,
     { mode: 'detail:' + row.id, wide: true });
 }
@@ -350,37 +364,37 @@ const option = (value, current, label = value) => `<option value="${attribute(va
 const categoryOptions = active => state.categories.map(name => option(name, active, categoryName(name))).join('');
 const field = (label, name, value, attrs = '') => `<label class="field">${esc(label)}<input name="${name}" value="${attribute(value)}" ${attrs}></label>`;
 function pathField(label, name, value, type, required = false) {
-  return `<label class="field span">${esc(label)}<span class="inline"><input name="${name}" value="${attribute(value)}" ${required ? 'required' : ''}>${button('浏览', 'folder', 'pick-field', { id: name + ':' + type })}</span></label>`;
+  return `<label class="field span">${esc(label)}<span class="inline"><input name="${name}" value="${attribute(value)}" ${required ? 'required' : ''}>${button(t('浏览'), 'folder', 'pick-field', { id: name + ':' + type })}</span></label>`;
 }
 const formError = '<p class="form-error" id="form-error" aria-live="polite"></p>';
 function edit(row) {
   const candidateOptions = row.candidates?.filter(x => !/\.(apk|zip|7z|rar|iso)$/i.test(x.path)) || [];
-  modal('编辑 · ' + row.title, `<form class="form-grid" id="edit-form" data-id="${attribute(row.id)}">
-    ${field('显示名称', 'title', row.title, 'required maxlength="180" autofocus')}<label class="field">类型<select name="kind">${option('game', row.kind, '游戏')}${option('tool', row.kind, '工具')}</select></label>
-    <label class="field">分类<select name="category">${categoryOptions(row.category)}</select></label>${field('开发商', 'developer', getValue(row, 'developer'))}
-    ${pathField('所在文件夹', 'folder', row.folder, 'folder', true)}${pathField('启动入口', 'launch', row.launch, 'file')}
-    <label class="field span">检测到的入口<span class="inline"><select id="launch-options"><option value="">选择一个启动文件</option>${candidateOptions.map(v => option(v.path, row.launch, v.name + ' · ' + v.path)).join('')}</select>${button('重新检测', 'refresh', 'refresh-candidates', { id: row.id })}</span></label>
-    ${row.review ? '<label class="check span"><input name="confirmLaunch" type="checkbox"> 将当前启动入口标为已核对</label>' : ''}
-    ${field('启动参数（可空）', 'args', row.args)}${field('发行日期', 'release', getValue(row, 'release'))}
-    ${pathField('工作目录（可空）', 'cwd', row.cwd, 'folder')}
-    <label class="field span">简介<textarea name="description">${esc(getValue(row, 'description'))}</textarea></label>
-    <label class="field span">个人备注<textarea name="notes">${esc(row.notes)}</textarea></label>
+  modal(t('编辑 · {title}', { title: row.title }), `<form class="form-grid" id="edit-form" data-id="${attribute(row.id)}">
+    ${field(t('显示名称'), 'title', row.title, 'required maxlength="180" autofocus')}<label class="field">${esc(t('类型'))}<select name="kind">${option('game', row.kind, t('游戏'))}${option('tool', row.kind, t('工具条目'))}</select></label>
+    <label class="field">${esc(t('分类'))}<select name="category">${categoryOptions(row.category)}</select></label>${field(t('开发商'), 'developer', getValue(row, 'developer'))}
+    ${pathField(t('所在文件夹'), 'folder', row.folder, 'folder', true)}${pathField(t('启动入口'), 'launch', row.launch, 'file')}
+    <label class="field span">${esc(t('检测到的入口'))}<span class="inline"><select id="launch-options"><option value="">${esc(t('选择一个启动文件'))}</option>${candidateOptions.map(v => option(v.path, row.launch, v.name + ' · ' + v.path)).join('')}</select>${button(t('重新检测'), 'refresh', 'refresh-candidates', { id: row.id })}</span></label>
+    ${row.review ? `<label class="check span"><input name="confirmLaunch" type="checkbox"> ${esc(t('将当前启动入口标为已核对'))}</label>` : ''}
+    ${field(t('启动参数（可空）'), 'args', row.args)}${field(t('发行日期'), 'release', getValue(row, 'release'))}
+    ${pathField(t('工作目录（可空）'), 'cwd', row.cwd, 'folder')}
+    <label class="field span">${esc(t('简介'))}<textarea name="description">${esc(getValue(row, 'description'))}</textarea></label>
+    <label class="field span">${esc(t('个人备注'))}<textarea name="notes">${esc(row.notes)}</textarea></label>
     <button type="submit" hidden></button></form>${formError}`,
-    button('返回', '', 'detail', { id: row.id }) + button('保存更改', 'check', 'save-edit', { class: 'primary' }),
+    button(t('返回'), '', 'detail', { id: row.id }) + button(t('保存更改'), 'check', 'save-edit', { class: 'primary' }),
     { mode: 'edit', wide: true });
 }
 
 function importDialog(paths = []) {
   imports.token++;
   Object.assign(imports, { paths, rows: [], kind: state.section === 'tools' ? 'tool' : 'game', category: state.category, batch: false });
-  modal('快捷导入', `<div class="import-drop">${icon('upload')}<strong>拖放文件夹、启动文件或快捷方式</strong>
-    <div class="inline">${button('选取文件夹', 'folder', 'pick-import', { id: 'folder' })}${button('选取文件', '', 'pick-import', { id: 'bulk' })}</div></div>
-    <div class="form-grid"><label class="field">类型<select id="import-kind">${option('game', imports.kind, '游戏')}${option('tool', imports.kind, '工具')}</select></label>
-    <label class="field">分类<select id="import-category"><option value="">默认分类</option>${categoryOptions(imports.category)}</select></label>
-    <label class="check span"><input id="import-batch" type="checkbox"> 将所选文件夹的每个一级子文件夹分别导入</label>
-    <label class="field span">粘贴路径<span class="inline"><input id="paste-path" placeholder="例如 E:\\Games\\游戏名">${button('检查路径', '', 'paste-import')}</span></label></div>
+  modal(t('快捷导入'), `<div class="import-drop">${icon('upload')}<strong>${esc(t('拖放文件夹、启动文件或快捷方式'))}</strong>
+    <div class="inline">${button(t('选取文件夹'), 'folder', 'pick-import', { id: 'folder' })}${button(t('选取文件'), '', 'pick-import', { id: 'bulk' })}</div></div>
+    <div class="form-grid"><label class="field">${esc(t('类型'))}<select id="import-kind">${option('game', imports.kind, t('游戏'))}${option('tool', imports.kind, t('工具条目'))}</select></label>
+    <label class="field">${esc(t('分类'))}<select id="import-category"><option value="">${esc(t('默认分类'))}</option>${categoryOptions(imports.category)}</select></label>
+    <label class="check span"><input id="import-batch" type="checkbox"> ${esc(t('将所选文件夹的每个一级子文件夹分别导入'))}</label>
+    <label class="field span">${esc(t('粘贴路径'))}<span class="inline"><input id="paste-path" placeholder="C:\\Games\\My Game">${button(t('检查路径'), '', 'paste-import')}</span></label></div>
     <div class="mini-list" id="import-preview"></div>${formError}`,
-    `<div class="push">${button('扫描现有库', 'refresh', 'rescan')}</div>${button('取消', '', 'close')}${button('导入所选', 'check', 'commit-import', { class: 'primary', disabled: true })}`,
+    `<div class="push">${button(t('扫描现有库'), 'refresh', 'rescan')}</div>${button(t('取消'), '', 'close')}${button(t('导入所选'), 'check', 'commit-import', { class: 'primary', disabled: true })}`,
     { mode: 'import', wide: true });
   if (paths.length) previewImport().catch(showFormError);
 }
@@ -393,8 +407,8 @@ function showFormError(error) {
 
 function showImports() {
   $('#import-preview').innerHTML = imports.rows.map(row => `<div class="mini-row"><label class="check">
-    <input type="checkbox" class="import-choice" value="${attribute(row.identity || row.folder)}" ${row.existingId ? 'disabled' : 'checked'}><span><strong>${esc(row.title)}</strong><small>${esc(row.existingId ? '已在库中' : row.launch || row.note || row.folder)}</small></span></label>
-    ${row.existingId ? button('查看', '', 'detail', { id: row.existingId }) : ''}</div>`).join('');
+    <input type="checkbox" class="import-choice" value="${attribute(row.identity || row.folder)}" ${row.existingId ? 'disabled' : 'checked'}><span><strong>${esc(row.title)}</strong><small>${esc(row.existingId ? t('已在库中') : row.launch || (row.note && locale.message(row.note)) || row.folder)}</small></span></label>
+    ${row.existingId ? button(t('查看'), '', 'detail', { id: row.existingId }) : ''}</div>`).join('');
   $('[data-go="commit-import"]').disabled = !$('.import-choice:checked');
 }
 
@@ -407,51 +421,61 @@ async function previewImport() {
   showImports();
   $('#form-error').textContent = '';
   if (!imports.paths.length) return;
-  $('#import-preview').innerHTML = '<p class="hint">正在检查启动入口…</p>';
+  $('#import-preview').innerHTML = `<p class="hint">${esc(t('正在检查启动入口…'))}</p>`;
   const rows = await api.preview(imports.paths, imports.kind, imports.category, imports.batch);
   if (dialogMode !== 'import' || token !== imports.token) return;
   imports.rows = rows;
   showImports();
-  if (!rows.length) $('#import-preview').innerHTML = '<p class="hint">没有找到可导入的一级子文件夹。</p>';
+  if (!rows.length) $('#import-preview').innerHTML = `<p class="hint">${esc(t('没有找到可导入的一级子文件夹。'))}</p>`;
 }
 
 function categories() {
-  modal('管理分类', `<form class="inline" id="category-form"><input class="text-input" name="name" required maxlength="70" placeholder="新分类名称" aria-label="新分类名称"><button type="submit" class="button primary">${icon('plus')}添加</button></form>${formError}
-    <div class="mini-list">${state.categories.map(name => `<div class="mini-row"><span><strong>${esc(name)}</strong><small>${state.items.filter(row => row.category === name).length} 个条目</small></span>
-    ${name === '未分类' ? '' : `<div class="inline">${mini('重命名 ' + name, 'edit', 'rename-category', name)}${mini('删除分类 ' + name, 'trash', 'delete-category', name)}</div>`}</div>`).join('')}</div>`,
-    button('完成', '', 'close'), { mode: 'categories' });
+  modal(t('管理分类'), `<form class="inline" id="category-form"><input class="text-input" name="name" required maxlength="70" placeholder="${attribute(t('新分类名称'))}" aria-label="${attribute(t('新分类名称'))}"><button type="submit" class="button primary">${icon('plus')}${t('添加')}</button></form>${formError}
+    <div class="mini-list">${state.categories.map(name => `<div class="mini-row"><span><strong>${esc(categoryName(name))}</strong><small>${t('{count} 项', { count: state.items.filter(row => row.category === name).length })}</small></span>
+    ${['Uncategorized', '未分类'].includes(name) ? '' : `<div class="inline">${mini(t('重命名 {name}', { name: categoryName(name) }), 'edit', 'rename-category', name)}${mini(t('删除分类 {name}', { name: categoryName(name) }), 'trash', 'delete-category', name)}</div>`}</div>`).join('')}</div>`,
+    button(t('完成'), '', 'close'), { mode: 'categories' });
 }
 
 function categoryChange(name, removing) {
-  modal(removing ? '删除分类' : '重命名分类', `<form id="category-change-form" data-id="${attribute(name)}">${removing ? `<p class="hint">删除「${esc(name)}」后，其中的条目会移到「未分类」。</p>` : field('新名称', 'name', name, 'required maxlength="70"')}<button type="submit" hidden></button></form>${formError}`,
-    button('返回', '', 'categories') + button(removing ? '删除分类' : '保存名称', removing ? 'trash' : 'check', 'save-category', { class: removing ? 'danger' : 'primary' }),
+  modal(removing ? t('删除分类') : t('重命名分类'), `<form id="category-change-form" data-id="${attribute(name)}">${removing ? `<p class="hint">${esc(t('删除「{name}」后，其中的条目会移到「未分类」。', { name: categoryName(name) }))}</p>` : field(t('新名称'), 'name', name, 'required maxlength="70"')}<button type="submit" hidden></button></form>${formError}`,
+    button(t('返回'), '', 'categories') + button(removing ? t('删除分类') : t('保存名称'), removing ? 'trash' : 'check', 'save-category', { class: removing ? 'danger' : 'primary' }),
     { mode: 'category-change' });
 }
 
 function scrapeDialog(row) {
   const savedSource = meta(row).source;
-  const source = ['VNDB', 'DLsite', 'Steam'].includes(savedSource) ? savedSource : (row.category === 'RPG与独立游戏' ? 'DLsite' : 'VNDB');
-  modal('刮削资料 · ' + row.title, `<form id="scrape-form" data-id="${attribute(row.id)}" class="form-grid">
-      <label class="field">来源<select name="source">${['VNDB', 'DLsite', 'Steam'].map(name => option(name, source)).join('')}</select></label>
-      <label class="field">作品名、来源链接或作品编号<input name="query" value="${attribute(row.title)}" maxlength="180" required></label>
-      <div class="span"><button type="submit" class="button primary">${icon('search')} 查找候选</button></div></form>
+  const source = ['VNDB', 'DLsite', 'Steam'].includes(savedSource) ? savedSource : (/^RPG/i.test(row.category) ? 'DLsite' : 'VNDB');
+  modal(t('刮削资料 · {title}', { title: row.title }), `<form id="scrape-form" data-id="${attribute(row.id)}" class="form-grid">
+      <label class="field">${esc(t('来源'))}<select name="source">${['VNDB', 'DLsite', 'Steam'].map(name => option(name, source)).join('')}</select></label>
+      <label class="field">${esc(t('作品名、来源链接或作品编号'))}<input name="query" value="${attribute(row.title)}" maxlength="180" required></label>
+      <div class="span"><button type="submit" class="button primary">${icon('search')}${t('查找候选')}</button></div></form>
       <div class="mini-list" id="scrape-results"></div>${formError}`,
-    button('返回详情', '', 'detail', { id: row.id }), { mode: 'scrape', wide: true });
+    button(t('返回详情'), '', 'detail', { id: row.id }), { mode: 'scrape', wide: true });
 }
 
 function settings() {
-  modal('设置', `
-    <div class="settings-row"><div><h3>外观</h3></div><select id="theme-mode" class="theme-select" aria-label="外观">${[['system', '跟随系统'], ['light', '白天'], ['dark', '黑夜']].map(([mode, label]) => option(mode, state.themeMode, label)).join('')}</select></div>
-    <div class="settings-row"><div><h3>扫描现有目录</h3><p class="hint">${esc(state.root)}</p></div>${button('重新扫描', 'refresh', 'rescan')}</div>
-    <div class="settings-row"><div><h3>游戏在线资料</h3><p class="hint">搜索 VNDB 和 DLsite，补齐标题对应的资料。</p></div>${button(state.scraping ? '正在刮削…' : '批量刮削', 'spark', 'scrape-batch', { disabled: state.scraping })}</div>
-    <div class="settings-row"><div><h3>制作方与标签</h3><p class="hint">更新商店、2DFan、GGBases 和 VNDB 标签。</p></div>${button(state.cataloguing ? '正在更新…' : '更新标签', 'refresh', 'catalog-batch', { disabled: state.cataloguing })}</div>
-    <div class="settings-row"><div><h3>未分级或成人封面</h3><p class="hint">关闭时使用图案占位。</p></div><label class="check"><input id="show-unrated" type="checkbox" ${state.showUnrated ? 'checked' : ''}> 显示封面</label></div>
-    <div class="settings-row"><div><h3>键盘快捷键</h3><p class="hint">聚焦搜索与打开导入。</p></div><div class="inline"><kbd>Ctrl K</kbd><kbd>Ctrl I</kbd></div></div>`,
-    button('完成', '', 'close'), { mode: 'settings' });
+  modal(t('设置'), `
+    <div class="settings-row"><div><h3>${t('语言')}</h3></div><select id="language-mode" class="theme-select" aria-label="${attribute(t('语言'))}">${[['system', '跟随系统'], ['en', '英语'], ['zh-CN', '简体中文']].map(([mode, label]) => option(mode, state.languageMode, t(label))).join('')}</select></div>
+    <div class="settings-row"><div><h3>${esc(t('外观'))}</h3></div><select id="theme-mode" class="theme-select" aria-label="${attribute(t('外观'))}">${[['system', t('跟随系统')], ['light', t('白天')], ['dark', t('黑夜')]].map(([mode, label]) => option(mode, state.themeMode, label)).join('')}</select></div>
+    <div class="settings-row"><div><h3>${esc(t('扫描现有目录'))}</h3><p class="hint">${esc(state.root)}</p></div>${button(t('重新扫描'), 'refresh', 'rescan')}</div>
+    <div class="settings-row"><div><h3>${esc(t('游戏在线资料'))}</h3><p class="hint">${esc(t('搜索 VNDB 和 DLsite，补齐标题对应的资料。'))}</p></div>${button(state.scraping ? t('正在刮削…') : t('批量刮削'), 'spark', 'scrape-batch', { disabled: state.scraping })}</div>
+    <div class="settings-row"><div><h3>${esc(t('制作方与标签'))}</h3><p class="hint">${esc(t('更新商店、2DFan、GGBases 和 VNDB 标签。'))}</p></div>${button(state.cataloguing ? t('正在更新…') : t('更新标签'), 'refresh', 'catalog-batch', { disabled: state.cataloguing })}</div>
+    <div class="settings-row"><div><h3>${esc(t('未分级或成人封面'))}</h3><p class="hint">${esc(t('关闭时使用图案占位。'))}</p></div><label class="check"><input id="show-unrated" type="checkbox" ${state.showUnrated ? 'checked' : ''}> ${esc(t('显示封面'))}</label></div>
+    <div class="settings-row"><div><h3>${esc(t('键盘快捷键'))}</h3><p class="hint">${esc(t('聚焦搜索与打开导入。'))}</p></div><div class="inline"><kbd>Ctrl K</kbd><kbd>Ctrl I</kbd></div></div>`,
+    button(t('完成'), '', 'close'), { mode: 'settings' });
 }
 
 async function preference(patch) {
   Object.assign(state, patch);
+  if (patch.languageMode) {
+    applyLocale();
+    nav();
+    if ($('#tag-picker').open) renderTagMenu();
+    if (dialogMode === 'settings') {
+      settings();
+      $('#language-mode').focus();
+    }
+  }
   if (patch.themeMode) {
     applyTheme();
     await api.nativeTheme?.(state.themeMode);
@@ -467,7 +491,7 @@ async function start(id) {
   try {
     await api.start(id);
     await refresh();
-    notify('已启动 ' + item(id).title);
+    notify(t('已启动 {title}', { title: item(id).title }));
     if (dialogMode === 'detail:' + id) detail(item(id));
   } finally {
     launching.delete(id);
@@ -481,10 +505,10 @@ async function scrapeAll() {
   if (dialog.open) dialog.close();
   changeView('pending');
   $('#progress').hidden = false;
-  $('#progress').textContent = '正在查找缺少的游戏资料…';
+  $('#progress').textContent = t('正在查找缺少的游戏资料…');
   try {
     const result = await api['metadata-batch']();
-    notify(`匹配 ${result.matched} 项 · 待核对 ${result.review} 项 · 未命中 ${result.unmatched} 项 · 请求失败 ${result.error} 项${result.rateLimited ? ' · 来源已限流' : ''}`);
+    notify(t('匹配 {matched} 项 · 待核对 {review} 项 · 未命中 {unmatched} 项 · 请求失败 {error} 项', result) + (result.rateLimited ? ' · ' + t('来源已限流') : ''));
   } finally {
     $('#progress').hidden = true;
     await refresh();
@@ -492,14 +516,14 @@ async function scrapeAll() {
 }
 api.onProgress(info => {
   $('#progress').hidden = false;
-  $('#progress').innerHTML = `<progress value="${info.done}" max="${info.total}"></progress>${info.done} / ${info.total} · 已匹配 ${info.matched} · ${esc(info.title)}`;
+  $('#progress').innerHTML = `<progress value="${info.done}" max="${info.total}"></progress>${info.done} / ${info.total} · ${t('已匹配 {count} 项', { count: info.matched })} · ${esc(info.title)}`;
   if (!progressTimer) progressTimer = setTimeout(() => { progressTimer = null; refresh().catch(error => notify(errorText(error), true)); }, 1400);
 });
 
 api.onCatalogProgress(info => {
   const progress = $('#progress');
   progress.hidden = false;
-  progress.textContent = `制作方与标签 ${info.done} / ${info.total} · ${info.title}`;
+  progress.textContent = `${t('制作方与标签')} ${info.done} / ${info.total} · ${info.title}`;
 });
 
 async function updateCatalog() {
@@ -507,10 +531,10 @@ async function updateCatalog() {
   state.cataloguing = true;
   dialog.close();
   $('#progress').hidden = false;
-  $('#progress').textContent = '正在查找制作方与标签…';
+  $('#progress').textContent = t('正在查找制作方与标签…');
   try {
     const result = await api['catalog-batch']();
-    notify(`制作方 ${result.makers} 项 · 商店 ${result.store} 项 · 2DFan ${result.twoDFan} 项 · GGBases ${result.ggbases || 0} 项`);
+    notify(t('制作方 {makers} 项 · 商店 {store} 项 · 2DFan {twoDFan} 项 · GGBases {ggbases} 项', result));
   } finally {
     $('#progress').hidden = true;
     await refresh();
@@ -552,19 +576,19 @@ const actions = {
   'rename-category': name => categoryChange(name, false),
   'delete-category': name => categoryChange(name, true),
   'save-category': () => $('#category-change-form').requestSubmit(),
-  'confirm-remove': id => modal('从库移除', `<p class="hint">将「${esc(item(id).title)}」从 Trove 库移除，磁盘上的游戏和存档会保留。</p>`,
-    button('返回', '', 'detail', { id }) + button('移除条目', 'trash', 'remove', { id, class: 'danger' }), { mode: 'remove' }),
+  'confirm-remove': id => modal(t('从库移除'), `<p class="hint">${esc(t('将「{title}」从 Trove 库移除，磁盘上的游戏和存档会保留。', { title: item(id).title }))}</p>`,
+    button(t('返回'), '', 'detail', { id }) + button(t('移除条目'), 'trash', 'remove', { id, class: 'danger' }), { mode: 'remove' }),
   remove: async id => {
     await api.remove(id);
     dialog.close();
     await refresh();
-    notify('已从库中移除', false, id);
+    notify(t('已从库中移除'), false, id);
   },
   restore: async (id, node) => {
     await api.restore(id);
     node.closest('.toast').remove();
     await refresh();
-    notify('已恢复条目');
+    notify(t('已恢复条目'));
   },
   'save-edit': () => $('#edit-form').requestSubmit(),
   'pick-field': async id => {
@@ -576,7 +600,7 @@ const actions = {
   'refresh-candidates': async id => {
     const choices = await api.candidates(id, $('#edit-form').elements.folder.value);
     if (!$('#launch-options')) return;
-    $('#launch-options').innerHTML = '<option value="">选择一个启动文件</option>' +
+    $('#launch-options').innerHTML = `<option value="">${esc(t('选择一个启动文件'))}</option>` +
       choices.filter(x => !/\.(apk|zip|7z|rar|iso)$/i.test(x.path)).map(v => option(v.path, '', v.name + ' · ' + v.path)).join('');
   },
   'pick-import': async type => {
@@ -601,12 +625,12 @@ const actions = {
       changeView(imports.kind === 'tool' ? 'tools' : 'all', imports.category);
       await preference({ sort: 'added', direction: 'desc' });
     }
-    notify(`已导入 ${result.added.length} 项${result.duplicates.length ? `，${result.duplicates.length} 项已在库中` : ''}`);
+    notify(t('已导入 {count} 项', { count: result.added.length }) + (result.duplicates.length ? ' · ' + t('{count} 项已在库中', { count: result.duplicates.length }) : ''));
   },
   rescan: async () => {
     const result = await api.rescan();
     await refresh();
-    notify(`扫描完成 · 新增 ${result.added} 项${result.ignored ? ` · 已排除 ${result.ignored} 项` : ''}`);
+    notify(t('扫描完成 · 新增 {count} 项', { count: result.added }) + (result.ignored ? ' · ' + t('已排除 {count} 项', { count: result.ignored }) : ''));
   },
   'scrape-one': id => scrapeDialog(item(id)),
   'scrape-batch': scrapeAll,
@@ -617,7 +641,7 @@ const actions = {
       await api['metadata-apply'](row, source, ref);
       await refresh();
       detail(item(row));
-      notify('已更新游戏资料');
+      notify(t('已更新游戏资料'));
     } finally { node.disabled = false; }
   }
 };
@@ -649,12 +673,12 @@ document.addEventListener('submit', async event => {
       await api.edit(id, values);
       await refresh();
       detail(item(id));
-      notify('已保存更改');
+      notify(t('已保存更改'));
     }
     if (form.id === 'category-form') { await api['category-add'](values.name); await refresh(); categories(); }
     if (form.id === 'category-change-form') {
       await api['category-change'](id, values.name || '');
-      if (state.category === id) state.category = values.name || '未分类';
+      if (state.category === id) state.category = values.name || 'Uncategorized';
       await refresh();
       categories();
     }
@@ -662,13 +686,13 @@ document.addEventListener('submit', async event => {
       const slot = $('#scrape-results');
       const submit = form.querySelector('button[type="submit"]');
       submit.disabled = true;
-      slot.innerHTML = '<p class="hint">正在查找…</p>';
+      slot.innerHTML = `<p class="hint">${esc(t('正在查找…'))}</p>`;
       try {
         const rows = await api['metadata-search'](values.query, values.source);
         if (!slot.isConnected) return;
         slot.innerHTML = rows.length ? rows.map(row => `<div class="mini-row"><div><strong>${esc(row.title)}</strong><small>${esc([row.source, row.ref, row.developer, row.release].filter(Boolean).join(' · '))}</small></div>
-          <button class="button" data-go="apply-metadata" data-id="${attribute(row.ref)}" data-row="${attribute(id)}" data-source="${attribute(row.source)}">应用</button></div>`).join('') :
-          '<p class="hint">没有结果。可以尝试原名、其他来源或直接粘贴作品链接。</p>';
+          <button class="button" data-go="apply-metadata" data-id="${attribute(row.ref)}" data-row="${attribute(id)}" data-source="${attribute(row.source)}">${esc(t('应用'))}</button></div>`).join('') :
+          `<p class="hint">${esc(t('没有结果。可以尝试原名、其他来源或直接粘贴作品链接。'))}</p>`;
       } catch (error) { slot.textContent = ''; throw error; }
       finally { submit.disabled = false; }
     }
@@ -680,6 +704,7 @@ document.addEventListener('change', event => {
   let task;
   if (node.id === 'sort') task = preference({ sort: node.value, direction: node.value === 'alpha' ? 'asc' : 'desc' });
   if (node.id === 'show-unrated') task = preference({ showUnrated: node.checked });
+  if (node.id === 'language-mode') task = preference({ languageMode: node.value });
   if (node.id === 'theme-mode') task = preference({ themeMode: node.value });
   if (node.id === 'maker-filter') { state.maker = node.value; render(); }
   if (node.id === 'tag-source') { state.tagSource = node.value; state.tags.clear(); render(); }
@@ -743,5 +768,12 @@ document.addEventListener('drop', event => {
   dropped(api.pathForFile ? [...event.dataTransfer.files].map(file => api.pathForFile(file)).filter(Boolean) : []);
 });
 
-api.onWorkspaceBusy(message => notify(message, true));
+window.addEventListener('languagechange', () => {
+  if (state.languageMode !== 'system') return;
+  applyLocale();
+  nav();
+  render();
+  if (dialogMode === 'settings') settings();
+});
+api.onWorkspaceBusy(message => notify(locale.message(message), true));
 refresh({ prefs: true }).catch(error => notify(errorText(error), true));

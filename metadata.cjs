@@ -8,23 +8,7 @@ const headers = { 'User-Agent': 'TroveLibrary/1.0 (personal desktop game catalog
 const vnFields = 'id,title,alttitle,aliases,titles.title,released,description,image.thumbnail,image.url,image.sexual,image.violence,developers.name,rating,languages';
 const pending = new Map();
 const sources = ['VNDB', 'DLsite', 'Steam'];
-const localAliases = {
-  A9: '魔女は復讐の夜に',
-  PD: 'Samurai Vandalism',
-  T11801: 'ネジ込めシミュレーター The Motion Anime2',
-  '阿纳斯塔西亚与7位姬女神': 'アナスタシアと7人の姫女神',
-  '奴隶的姬骑士姐妹': '奴隷の姫騎士姉妹',
-  'Roleplayer：小粥姐妹的粘膜游戏2': 'Role player：小粥姉妹の粘膜ポトレ ぐりぐちゃLIVE！2',
-  '像素魅魔': 'A Lose Hero in the Castle of the Succubi',
-  '鬼孕ノ巫女': '鬼孕ノ巫女～狂乱無限受胎地獄ニ堕ツ',
-  '猎人': 'Nebel Geisterjäger ~ 第零羔羊',
-  'Agent Mirai': 'エージェントミライ',
-  'ソラ 最強魔法少女': '魔法少女ソラ 最強魔法少女・悪堕ちる',
-  '最凶魔法少女': '最凶魔法少女アリナ',
-  '淫紋闘技都市': '淫紋闘技都市ソドム',
-  'Kuroinu.Redux': 'Kuroinu Redux',
-  'Liminal Border Part I': 'クリミナルボーダー 1st offence'
-};
+const { metadataAliases: localAliases } = require('./library.cjs');
 
 function plain(html = '') {
   return load(String(html).replace(/<br\b[^>]*>/gi, '\n'), {}, false).text()

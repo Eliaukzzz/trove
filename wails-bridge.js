@@ -7,7 +7,7 @@ if (!window.trove) {
     'metadata-search', 'metadata-apply', 'metadata-batch', 'catalog-batch',
   ];
   window.trove = Object.assign(Object.fromEntries(actions.map(action => [action, (...args) => call(action, ...args)])), {
-    pick: (kind, start) => window.go.main.App.Pick(kind, start || '').then(paths => paths || []),
+    pick: (kind, start) => window.go.main.App.Pick(kind, start || '', locale.language).then(paths => paths || []),
     nativeTheme: mode => window.go.main.App.NativeTheme(mode),
     cover: name => '/covers/' + encodeURIComponent(name),
     onFileDrop: callback => window.runtime.OnFileDrop((_x, _y, paths) => callback(paths), false),

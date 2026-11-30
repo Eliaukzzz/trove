@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
@@ -7,52 +7,53 @@
   <title>Trove</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="wails-bridge.js"></script>
+  <script defer src="locale.js"></script>
   <script defer src="renderer.js"></script>
 </head>
 <body>
   <header class="titlebar">
-    <button class="brand" data-section="all" aria-label="返回游戏库">
+    <button class="brand" data-section="all" aria-label="返回游戏库" data-i18n-label="返回游戏库">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span>Trove<span class="brand-dot">.</span></span>
     </button>
     <div class="title-content">
-      <div class="breadcrumb" id="breadcrumb"><span>本地收藏</span><span class="slash">/</span><strong>游戏库</strong></div>
-      <label class="finder"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索名称、厂商或版本..." autocomplete="off" aria-label="搜索库"><kbd>Ctrl K</kbd></label>
-      <button class="icon-button settings" data-go="settings" aria-label="设置" title="设置"><span data-icon="settings"></span></button>
+      <div class="breadcrumb" id="breadcrumb"><span>本地收藏</span><span class="slash">/</span><strong data-i18n="游戏库">游戏库</strong></div>
+      <label class="finder"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索名称、厂商或版本..." data-i18n-placeholder="搜索名称、厂商或版本..." autocomplete="off" aria-label="搜索库" data-i18n-label="搜索库"><kbd>Ctrl K</kbd></label>
+      <button class="icon-button settings" data-go="settings" aria-label="设置" data-i18n-label="设置" title="设置" data-i18n-title="设置"><span data-icon="settings"></span></button>
     </div>
   </header>
   <div class="workspace">
     <aside class="sidebar">
       <div class="sidelists" id="nav"></div>
-      <div class="sidefoot"><span class="status-dot"></span><div><strong>本地库</strong><small id="location"></small></div></div>
+      <div class="sidefoot"><span class="status-dot"></span><div><strong data-i18n="本地库">本地库</strong><small id="location"></small></div></div>
     </aside>
     <main id="main" tabindex="-1">
       <section class="pagehead">
-        <div><p class="eyebrow" id="section-kicker">THE LIBRARY</p><h1 id="section-title">我的游戏库</h1></div>
-        <button class="button primary add" data-go="import"><span data-icon="plus"></span> 快捷导入</button>
+        <div><p class="eyebrow" id="section-kicker">THE LIBRARY</p><h1 id="section-title" data-i18n="我的游戏库">我的游戏库</h1></div>
+        <button class="button primary add" data-go="import"><span data-icon="plus"></span><span data-i18n="快捷导入">快捷导入</span></button>
       </section>
       <section id="hero"></section>
       <div id="progress" hidden role="status"></div>
-      <section aria-label="库列表">
+      <section aria-label="库列表" data-i18n-label="库列表">
         <div class="list-head">
-          <div class="results"><h2 id="list-title">全部游戏</h2><span id="result-count" aria-live="polite"></span></div>
+          <div class="results"><h2 id="list-title" data-i18n="全部游戏">全部游戏</h2><span id="result-count" aria-live="polite"></span></div>
           <div class="list-actions">
-            <label class="select-sort"><span data-icon="sort"></span><select id="sort" aria-label="排序"><option value="alpha">字母顺序</option><option value="added">加入时间</option><option value="recent">最近启动</option><option value="release">发布时间</option></select><span data-icon="chevron"></span></label>
-            <button class="icon-button sort-direction" data-go="direction" aria-label="切换升降序"><span data-icon="arrow-up"></span></button>
-            <div class="view-switch"><button data-view="grid" class="icon-button" aria-label="网格" title="网格"><span data-icon="grid"></span></button><button data-view="list" class="icon-button" aria-label="列表" title="列表"><span data-icon="list"></span></button></div>
+            <label class="select-sort"><span data-icon="sort"></span><select id="sort" aria-label="排序" data-i18n-label="排序"><option value="alpha" data-i18n="字母顺序">字母顺序</option><option value="added" data-i18n="加入时间">加入时间</option><option value="recent" data-i18n="最近启动">最近启动</option><option value="release" data-i18n="发布时间">发布时间</option></select><span data-icon="chevron"></span></label>
+            <button class="icon-button sort-direction" data-go="direction" aria-label="切换升降序" data-i18n-label="切换升降序"><span data-icon="arrow-up"></span></button>
+            <div class="view-switch"><button data-view="grid" class="icon-button" aria-label="网格" data-i18n-label="网格" title="网格" data-i18n-title="网格"><span data-icon="grid"></span></button><button data-view="list" class="icon-button" aria-label="列表" data-i18n-label="列表" title="列表" data-i18n-title="列表"><span data-icon="list"></span></button></div>
           </div>
         </div>
         <div class="library-filters" id="library-filters">
           <div class="filter-fields">
-            <label class="filter-field">制作方 <select id="maker-filter" aria-label="制作方"></select></label>
-            <label class="filter-field">标签来源 <select id="tag-source" aria-label="标签来源">
-              <option value="">全部来源</option><option value="store">商店</option><option value="2dfan">2DFan</option><option value="ggbases">GGBases</option><option value="vndb">VNDB</option>
+            <label class="filter-field"><span data-i18n="制作方">制作方</span> <select id="maker-filter" aria-label="制作方" data-i18n-label="制作方"></select></label>
+            <label class="filter-field"><span data-i18n="标签来源">标签来源</span> <select id="tag-source" aria-label="标签来源" data-i18n-label="标签来源">
+              <option value="" data-i18n="全部来源">全部来源</option><option value="store" data-i18n="商店">商店</option><option value="2dfan">2DFan</option><option value="ggbases">GGBases</option><option value="vndb">VNDB</option>
             </select></label>
             <details class="tag-picker" id="tag-picker">
-              <summary>选择标签 <span data-icon="chevron"></span></summary>
-              <div class="tag-menu"><input id="tag-search" type="search" placeholder="在标签中搜索" aria-label="在标签中搜索" autocomplete="off">
+              <summary><span data-i18n="选择标签">选择标签</span> <span data-icon="chevron"></span></summary>
+              <div class="tag-menu"><input id="tag-search" type="search" placeholder="在标签中搜索" data-i18n-placeholder="在标签中搜索" aria-label="在标签中搜索" data-i18n-label="在标签中搜索" autocomplete="off">
                 <div id="tag-options" class="tag-options"></div></div>
             </details>
-            <button type="button" id="clear-filters" class="button ghost" data-go="clear-filters" hidden>清除筛选</button>
+            <button type="button" id="clear-filters" class="button ghost" data-go="clear-filters" hidden data-i18n="清除筛选">清除筛选</button>
           </div>
           <div class="selected-tags" id="selected-tags" hidden></div>
         </div>
@@ -62,6 +63,6 @@
   </div>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
   <div class="toasts" id="toasts" aria-live="polite"></div>
-  <div class="drop-overlay" id="drop-overlay" hidden><div><span data-icon="upload"></span><strong>拖到这里快速导入</strong><small>支持游戏文件夹、EXE 与 Windows 快捷方式</small></div></div>
+  <div class="drop-overlay" id="drop-overlay" hidden><div><span data-icon="upload"></span><strong data-i18n="拖到这里快速导入">拖到这里快速导入</strong><small data-i18n="支持游戏文件夹、EXE 与 Windows 快捷方式">支持游戏文件夹、EXE 与 Windows 快捷方式</small></div></div>
 </body>
 </html>
