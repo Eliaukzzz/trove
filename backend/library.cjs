@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { titleForLocale } = require('./title-names.cjs');
 
 const appDirectory = path.dirname(__dirname);
 const root = path.resolve(process.env.TROVE_LIBRARY_ROOT || process.env.BUTTER_LIBRARY_ROOT || path.dirname(appDirectory));
@@ -54,12 +55,12 @@ function titleFrom(name) {
     .replace(/[-. ]GoldBerg$/i, '').replace(/(?:\s*[（(]files[）)])$/i, '')
     .replace(/(?:\s*(?:官方中文版|汉化|DL\s*版|(?:ver\.?|v)\s*\d+(?:\.\d+)+))\s*$/iu, '').trim() || name;
 }
-function scrapedTitle(row) {
-  return typeof row.metadata?.title === 'string' ? row.metadata.title.trim() : '';
-}
-function displayTitle(row) {
+function displayTitle(row, locale) {
   if (row.kind !== 'game' || row.overrides?.includes('title')) return row.title;
-  return scrapedTitle(row) || row.title;
+  return titleForLocale(row, locale);
+}
+function displayTitles(row) {
+  return { 'zh-CN': displayTitle(row, 'zh-CN'), en: displayTitle(row, 'en') };
 }
 function candidates(folder) {
   const found = [];
@@ -265,10 +266,10 @@ class Library {
     }));
   }
 
-  edit(id, change) {
+  edit(id, change, locale) {
     const old = this.get(id);
     const row = { ...old };
-    const renamed = typeof change.title === 'string' && change.title.trim() !== displayTitle(old);
+    const renamed = typeof change.title === 'string' && change.title.trim() !== displayTitle(old, locale);
     if ((old.archive || old.archiveJob) && ['kind', 'folder', 'launch', 'cwd', 'args'].some(name => typeof change[name] === 'string' && change[name] !== old[name])) {
       throw Error('请先恢复游戏，再调整游戏路径或启动设置。');
     }
@@ -282,7 +283,7 @@ class Library {
     if (metadataFields.length || renamed) {
       const overrides = new Set([...(old.overrides || []), ...metadataFields]);
       if (renamed && row.kind === 'game') {
-        if (row.title === scrapedTitle(row)) overrides.delete('title');
+        if (row.title === titleForLocale({ ...old, kind: row.kind }, locale)) overrides.delete('title');
         else overrides.add('title');
       }
       if (overrides.size || old.overrides) row.overrides = [...overrides];
@@ -346,4 +347,4 @@ class Library {
   }
 }
 
-module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, displayTitle, libraryDirectories, metadataAliases, defaultCategory, toolsCategory };
+module.exports = { Library, root, data, full, stored, key, stat, inventory, imports, candidates, launchTypes, titleFrom, displayTitle, displayTitles, libraryDirectories, metadataAliases, defaultCategory, toolsCategory };

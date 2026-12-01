@@ -3,9 +3,11 @@ const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { load } = require('cheerio');
+const { vndbNames } = require('./title-names.cjs');
+const { vnTitleFields, collectLocalizedTitles } = require('./title-sources.cjs');
 
 const headers = { 'User-Agent': 'TroveLibrary/1.0 (personal desktop game catalog)' };
-const vnFields = 'id,title,alttitle,aliases,titles.title,released,description,image.thumbnail,image.url,image.sexual,image.violence,developers.name,rating,languages';
+const vnFields = vnTitleFields + ',aliases,released,description,image.thumbnail,image.url,image.sexual,image.violence,developers.name,rating,languages';
 const pending = new Map();
 const sources = ['VNDB', 'DLsite', 'Steam'];
 const { metadataAliases: localAliases } = require('./library.cjs');
@@ -49,9 +51,9 @@ function confidence(query, aliases) {
   return best;
 }
 
-async function request(url, options = {}) {
+async function request(url, { titleTimeout = 10000, ...options } = {}) {
   const response = await fetch(url, {
-    ...options, signal: AbortSignal.timeout(10000),
+    ...options, signal: AbortSignal.timeout(titleTimeout),
     headers: { ...headers, ...options.headers }
   });
   if (!response.ok) throw Error(`HTTP ${response.status} · ${new URL(url).hostname}`);
@@ -69,9 +71,10 @@ async function vndb(query) {
   });
   const payload = await response.json();
   return payload.results.map(row => {
-    const aliases = [...new Set([row.title, row.alttitle, ...row.aliases, ...row.titles.map(title => title.title)].filter(Boolean))];
+    const aliases = [...new Set([row.title, row.alttitle, ...row.aliases, ...row.titles.flatMap(title => [title.title, title.latin])].filter(Boolean))];
     return {
       source: 'VNDB', ref: row.id, url: `https://vndb.org/${row.id}`, title: row.title,
+      titleLanguages: vndbNames(row),
       aliases, developer: row.developers.map(dev => dev.name).join(' / '), release: row.released || '',
       description: plain(row.description ?? ''), rating: row.rating, languages: row.languages,
       artUrl: row.image?.url || row.image?.thumbnail || '',
@@ -102,7 +105,9 @@ async function dlsite(query, store = 'maniax') {
 }
 
 async function dlsiteDetails(result) {
-  const response = await request(result.url || dlsiteUrl(result.ref));
+  const url = new URL(result.url || dlsiteUrl(result.ref));
+  url.searchParams.set('locale', 'ja_JP');
+  const response = await request(url);
   const $ = load(await response.text());
   const title = $('#work_name').text().trim();
   if (!title) throw Error('DLsite 未返回有效的作品页。');
@@ -119,6 +124,7 @@ async function dlsiteDetails(result) {
   const desc = $('meta[property="og:description"]').attr('content')?.split(/\s*「DLsite/)[0] || '';
   return {
     ...result, url: result.url || dlsiteUrl(result.ref), title, aliases: [title], developer, release, description: plain(desc),
+    titleLanguages: $('html').attr('lang') === 'ja-JP' ? { ja: title } : undefined,
     artUrl: $('meta[property="og:image"]').attr('content') || '', artSafe: field('年齢指定').includes('全年齢')
   };
 }
@@ -244,12 +250,37 @@ async function apply(library, id, result) {
   if (source === 'DLsite') meta = await dlsiteDetails(result);
   if (source === 'Steam') meta = await steamDetails(result);
   if (!meta) throw Error('找不到来源条目。');
-  const cover = await artwork(library.directory, meta).catch(() => '');
+  const previous = library.get(id);
+  const matchesPrevious = previous.metadata?.source === meta.source && previous.metadata?.ref === meta.ref;
+  const [cover, locales] = await Promise.all([
+    artwork(library.directory, meta).catch(() => ''),
+    collectLocalizedTitles([{ id, metadata: { ...meta, localizedTitles: matchesPrevious ? previous.metadata.localizedTitles : undefined },
+      catalog: matchesPrevious ? previous.catalog : undefined }], request).catch(() => null)
+  ]);
   const current = library.get(id);
-  const { score, ...details } = meta;
+  const { score, titleLanguages, ...details } = meta;
   const sameWork = current.metadata?.source === details.source && current.metadata?.ref === details.ref;
+  const localizedTitles = locales?.records.get(id) || (sameWork && current.metadata.localizedTitles) || titleLanguages;
   return library.write({ ...current, catalog: sameWork ? current.catalog : null,
-    metadata: { ...details, cover, scrapedAt: new Date().toISOString() }, scrape: 'matched' });
+    metadata: { ...details, ...(localizedTitles ? { localizedTitles } : {}), cover, scrapedAt: new Date().toISOString() }, scrape: 'matched' });
+}
+
+async function refreshTitleNames(library) {
+  const items = library.list().filter(row => row.kind === 'game' && sources.includes(row.metadata?.source));
+  const { records, unavailable } = await collectLocalizedTitles(items, request);
+  let updated = 0;
+  library.transaction(() => {
+    const current = new Map(library.list().map(item => [item.id, item]));
+    for (const previous of items) {
+      const localizedTitles = records.get(previous.id);
+      const item = current.get(previous.id);
+      if (!localizedTitles || item?.metadata?.source !== previous.metadata.source || item.metadata.ref !== previous.metadata.ref) continue;
+      if (JSON.stringify(localizedTitles) === JSON.stringify(item.metadata.localizedTitles)) continue;
+      library.write({ ...item, metadata: { ...item.metadata, localizedTitles } });
+      updated++;
+    }
+  });
+  return { total: items.length, verified: records.size, updated, unavailable };
 }
 
 async function batch(library, onProgress) {
@@ -309,4 +340,4 @@ async function backfillCovers(library, onProgress) {
   }
 }
 
-module.exports = { search, apply, batch, backfillCovers };
+module.exports = { search, apply, batch, backfillCovers, refreshTitleNames };

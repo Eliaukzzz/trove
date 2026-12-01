@@ -47,7 +47,7 @@ const sections = {
 const state = {
   category: '', section: 'all', items: [], categories: [], sort: 'alpha', direction: 'asc',
   view: 'grid', showUnrated: true, themeMode: 'system', languageMode: 'system', maker: '', tagSource: '', tags: new Set(),
-  scraping: false, cataloguing: false, refreshingTranslations: false
+  scraping: false, cataloguing: false, refreshingTranslations: false, refreshingTitles: false
 };
 function applyLocale() {
   locale.use(state.languageMode);
@@ -79,7 +79,7 @@ const categoryName = name => {
 };
 const item = id => state.items.find(entry => entry.id === id);
 const meta = row => row.metadata || {};
-const titleOf = row => row.displayTitle || row.title;
+const titleOf = row => row.displayTitles?.[locale.language] || row.displayTitle || row.title;
 const compareTitles = (a, b) => collator.compare(titleOf(a), titleOf(b));
 const launchable = row => row.launch && row.launchExists;
 const reviewLaunch = row => !row.archive && !row.archiveJob && (!launchable(row) || row.review);
@@ -206,7 +206,8 @@ function visible() {
   else if (state.section === 'review') rows = rows.filter(reviewLaunch);
   else if (!tokens.length) rows = rows.filter(row => row.kind === 'game');
   if (tokens.length) rows = rows.filter(row => {
-    const text = textFold([row.title, row.original, row.category, ...makers(row), ...(row.catalog?.aliases || []), meta(row).title, ...(meta(row).aliases || []), row.version, row.notes, row.launch].join(' '));
+    const text = textFold([row.title, row.original, row.category, ...makers(row), ...(row.catalog?.aliases || []),
+      meta(row).title, ...Object.values(meta(row).localizedTitles || {}), ...(meta(row).aliases || []), row.version, row.notes, row.launch].join(' '));
     return tokens.every(token => text.includes(token));
   });
   if (state.section !== 'tools' && hasFilters()) rows = rows.filter(row => {
@@ -436,7 +437,7 @@ function showImports() {
     const detail = row.existingId ? t('已在库中') : row.needsFolder ? t('请选取此游戏的文件夹以搬入整套文件。') :
       imports.managed ? t('收录位置 · {path}', { path: row.destination }) : row.launch || (row.note && locale.message(row.note)) || row.folder;
     const duplicate = row.matches.length ? `<div class="import-conflict">
-      <div><strong>${esc(t('可能是同一作品'))}</strong>${row.matches.map(match => `<small>${esc([match.title, match.version, match.folder].filter(Boolean).join(' · '))}</small>`).join('')}</div>
+      <div><strong>${esc(t('可能是同一作品'))}</strong>${row.matches.map(match => `<small>${esc([titleOf(match), match.version, match.folder].filter(Boolean).join(' · '))}</small>`).join('')}</div>
       <label class="field">${esc(t('重复项处理'))}<select class="import-version" aria-label="${attribute(t('重复项处理'))}">
         ${option('', '', t('选择保留的版本'))}
         ${row.matches.every(match => match.canReplace) ? option('new', '', t('保留新版')) : ''}
@@ -494,7 +495,7 @@ function scrapeDialog(row) {
   const source = ['VNDB', 'DLsite', 'Steam'].includes(savedSource) ? savedSource : (/^RPG/i.test(row.category) ? 'DLsite' : 'VNDB');
   modal(t('刮削资料 · {title}', { title: titleOf(row) }), `<form id="scrape-form" data-id="${attribute(row.id)}" class="form-grid">
       <label class="field">${esc(t('来源'))}<select name="source">${['VNDB', 'DLsite', 'Steam'].map(name => option(name, source)).join('')}</select></label>
-      <label class="field">${esc(t('作品名、来源链接或作品编号'))}<input name="query" value="${attribute(row.title)}" maxlength="180" required></label>
+      <label class="field">${esc(t('作品名、来源链接或作品编号'))}<input name="query" value="${attribute(meta(row).localizedTitles?.original || row.title)}" maxlength="180" required></label>
       <div class="span"><button type="submit" class="button primary">${icon('search')}${t('查找候选')}</button></div></form>
       <div class="mini-list" id="scrape-results"></div>${formError}`,
     button(t('返回详情'), '', 'detail', { id: row.id }), { mode: 'scrape', wide: true });
@@ -506,6 +507,7 @@ function settings() {
     <div class="settings-row"><div><h3>${esc(t('外观'))}</h3></div><select id="theme-mode" class="theme-select" aria-label="${attribute(t('外观'))}">${[['system', t('跟随系统')], ['light', t('白天')], ['dark', t('黑夜')]].map(([mode, label]) => option(mode, state.themeMode, label)).join('')}</select></div>
     <div class="settings-row"><div><h3>${esc(t('扫描现有目录'))}</h3><p class="hint">${esc(state.root)}</p></div>${button(t('重新扫描'), 'refresh', 'rescan')}</div>
     <div class="settings-row"><div><h3>${esc(t('游戏在线资料'))}</h3><p class="hint">${esc(t('搜索 VNDB 和 DLsite，补齐标题对应的资料。'))}</p></div>${button(state.scraping ? t('正在刮削…') : t('批量刮削'), 'spark', 'scrape-batch', { disabled: state.scraping })}</div>
+    <div class="settings-row"><div><h3>${esc(t('作品名称'))}</h3><p class="hint">${esc(t('获取已有游戏的原名及各语言标题。'))}</p></div>${button(state.refreshingTitles ? t('正在更新…') : t('更新作品名称'), 'refresh', 'title-refresh', { disabled: state.refreshingTitles })}</div>
     <div class="settings-row"><div><h3>${esc(t('制作方与标签'))}</h3><p class="hint">${esc(t('更新商店、2DFan、GGBases 和 VNDB 标签。'))}</p></div>${button(state.cataloguing ? t('正在更新…') : t('更新标签'), 'refresh', 'catalog-batch', { disabled: state.cataloguing })}</div>
     <div class="settings-row"><div><h3>${esc(t('标签译表'))}</h3><p class="hint">${esc(t('检查最新译名，继续使用已缓存的译表。'))}</p></div>${button(state.refreshingTranslations ? t('正在更新…') : t('更新译表'), 'refresh', 'tag-translation-refresh', { disabled: state.refreshingTranslations })}</div>
     <div class="settings-row"><div><h3>${esc(t('未分级或成人封面'))}</h3><p class="hint">${esc(t('关闭时使用图案占位。'))}</p></div><label class="check"><input id="show-unrated" type="checkbox" ${state.showUnrated ? 'checked' : ''}> ${esc(t('显示封面'))}</label></div>
@@ -613,6 +615,21 @@ async function refreshTagTranslations(force = false) {
   }
 }
 
+async function refreshTitles() {
+  if (state.refreshingTitles) return;
+  state.refreshingTitles = true;
+  if (dialogMode === 'settings') settings();
+  try {
+    const result = await api['title-refresh']();
+    await refresh();
+    const issues = result.unavailable.length ? ' · ' + t('暂时无法完整访问 {sources}', { sources: result.unavailable.join(', ') }) : '';
+    notify(t('已更新 {count} 项作品名称', { count: result.updated }) + issues, Boolean(issues));
+  } finally {
+    state.refreshingTitles = false;
+    if (dialogMode === 'settings') settings();
+  }
+}
+
 const actions = {
   import: () => importDialog(),
   detail: id => detail(item(id)),
@@ -623,6 +640,7 @@ const actions = {
   'catalog-source': (id, node) => api['source-open'](id, node.dataset.ref),
   'catalog-batch': updateCatalog,
   'tag-translation-refresh': () => refreshTagTranslations(true),
+  'title-refresh': refreshTitles,
   'clear-filters': () => { state.maker = ''; state.tagSource = ''; state.tags.clear(); render(); if ($('#tag-picker').open) renderTagMenu(); },
   'remove-tag': key => { state.tags.delete(key); render(); if ($('#tag-picker').open) renderTagMenu(); },
   'filter-detail-tag': key => {
@@ -770,7 +788,7 @@ document.addEventListener('submit', async event => {
         if (values[name] === getValue(row, name)) delete values[name];
       }
       values.confirmLaunch = values.confirmLaunch === 'on';
-      await api.edit(id, values);
+      await api.edit(id, values, locale.language);
       await refresh();
       detail(item(id));
       notify(t('已保存更改'));
@@ -788,7 +806,7 @@ document.addEventListener('submit', async event => {
       submit.disabled = true;
       slot.innerHTML = `<p class="hint">${esc(t('正在查找…'))}</p>`;
       try {
-        const rows = await api['metadata-search'](values.query, values.source);
+      const rows = await api['metadata-search'](values.query, values.source, locale.language);
         if (!slot.isConnected) return;
         slot.innerHTML = rows.length ? rows.map(row => `<div class="mini-row"><div><strong>${esc(row.title)}</strong><small>${esc([row.source, row.ref, row.developer, row.release].filter(Boolean).join(' · '))}</small></div>
           <button class="button" data-go="apply-metadata" data-id="${attribute(row.ref)}" data-row="${attribute(id)}" data-source="${attribute(row.source)}">${esc(t('应用'))}</button></div>`).join('') :

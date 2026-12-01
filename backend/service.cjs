@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { Library, root, full, stat, inventory, imports, candidates, displayTitle } = require('./library.cjs');
+const { Library, root, full, stat, inventory, imports, candidates, displayTitle, displayTitles } = require('./library.cjs');
 const metadata = require('./metadata.cjs');
 const { openTarget } = require('./launch.cjs');
 const { enrich } = require('./catalog.cjs');
@@ -11,14 +11,14 @@ function createService(system, emit) {
   const starting = new Set();
   const library = new Library();
   library.seed();
-  let batch, catalogue, importing;
+  let batch, catalogue, importing, titles;
   const handlers = new Map();
   const handle = (action, callback) => handlers.set(action, callback);
 
   function gui(item) {
     const { archive, archiveJob, lastArchive, savePaths, ...fields } = item;
     return {
-      ...fields, displayTitle: displayTitle(item), archive: Boolean(archive), archiveJob: Boolean(archiveJob),
+      ...fields, displayTitle: displayTitle(item), displayTitles: displayTitles(item), archive: Boolean(archive), archiveJob: Boolean(archiveJob),
       launchExists: !item.archive && !item.archiveJob && Boolean(stat(full(item.launch))?.isFile()),
       folderExists: Boolean(stat(full(item.folder))?.isDirectory())
     };
@@ -73,8 +73,8 @@ function createService(system, emit) {
     const result = library.add(inventory(), { rescan: true });
     return { added: result.added.length, ignored: result.ignored.length };
   });
-  handle('edit', (id, fields) => {
-    return gui(library.edit(id, fields));
+  handle('edit', (id, fields, locale) => {
+    return gui(library.edit(id, fields, locale));
   });
   handle('candidates', (id, folder) => candidates(full(folder || library.get(id).folder)));
   handle('remove', id => {
@@ -111,8 +111,17 @@ function createService(system, emit) {
     if (!source || !/^https:\/\/(?:vndb\.org|www\.dlsite\.com|store\.steampowered\.com|2dfan\.com|www\.2dfan\.com|www\.ggbases\.com)\//.test(source)) throw Error('来源链接不可用。');
     await system.openExternal(source);
   });
-  handle('metadata-search', (query, source) => metadata.search(query, source).then(results => results.map(({ source, ref, title, developer, release, score }) => ({ source, ref, title, developer, release, score }))));
+  handle('metadata-search', async (query, source, locale) => (await metadata.search(query, source)).map(result => {
+    const { source, ref, title, developer, release, score, titleLanguages } = result;
+    const row = { kind: 'game', title, metadata: { ...result, localizedTitles: titleLanguages } };
+    return { source, ref, title: displayTitle(row, locale), developer, release, score };
+  }));
   handle('metadata-apply', async (id, source, ref) => gui(await metadata.apply(library, id, { source, ref })));
+  handle('title-refresh', async () => {
+    if (titles) return titles;
+    titles = metadata.refreshTitleNames(library);
+    try { return await titles; } finally { titles = null; }
+  });
   handle('metadata-batch', async () => {
     if (importing) throw Error('正在收录文件，请稍候。');
     if (batch) return batch;

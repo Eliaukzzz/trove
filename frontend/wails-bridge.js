@@ -4,7 +4,7 @@ if (!window.trove) {
   const actions = [
     'state', 'preferences', 'preview', 'import', 'rescan', 'edit', 'candidates',
     'remove', 'restore', 'category-add', 'category-change', 'start', 'folder', 'source-open',
-    'metadata-search', 'metadata-apply', 'metadata-batch', 'catalog-batch', 'tag-translations',
+    'metadata-search', 'metadata-apply', 'metadata-batch', 'catalog-batch', 'tag-translations', 'title-refresh',
   ];
   window.trove = Object.assign(Object.fromEntries(actions.map(action => [action, (...args) => call(action, ...args)])), {
     pick: (kind, start) => window.go.main.App.Pick(kind, start || '', locale.language).then(paths => paths || []),
