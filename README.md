@@ -44,6 +44,8 @@ Keep `Trove.exe` in the project root, alongside `backend/` and `node_modules/`. 
 
 Game titles use the interface language when a matching title is available. Simplified Chinese can also use a published Traditional Chinese title. Trove falls back to the original title, while imported names and romanized aliases remain searchable. **Settings → Game titles → Update game titles** fills in titles for games already in the library.
 
+For DLsite, you can paste the product link or its RJ or VJ code into **Look up metadata**. Trove detects the source and reads the public product information, including for the AI sections.
+
 Known tag aliases share a filter. Trove displays the best available label in the interface language and keeps the source wording when no translation is available. It checks for newer dictionaries every seven days when you open it. Use **Settings → Tag translations → Update translations** to check immediately. [Tag sources and translation rules](docs/tag-sources.md)
 
 ## Library folders

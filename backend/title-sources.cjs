@@ -1,5 +1,5 @@
-const { load } = require('cheerio');
 const { text, marketName, vndbNames, releaseNames } = require('./title-names.cjs');
+const { dlsiteWork, dlsitePage, dlsiteProduct } = require('./dlsite.cjs');
 
 const vnTitleFields = 'id,title,alttitle,olang,titles.lang,titles.title,titles.latin,titles.official,titles.main';
 const releaseFields = 'id,official,patch,released,languages.lang,languages.title,languages.mtl,vns.id,vns.rtype';
@@ -66,14 +66,13 @@ function storeRef(record) {
   return [];
 }
 
-async function dlsiteTitle(request, ref, language) {
+async function dlsiteTitle(request, ref, language, url) {
   const locale = { ja: 'ja_JP', 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW', en: 'en_US' }[language];
-  const page = `https://www.dlsite.com/${ref.startsWith('VJ') ? 'pro' : 'maniax'}/work/=/product_id/${ref}.html`;
-  const response = await request(page + '?locale=' + locale);
-  const $ = load(await response.text());
-  const canonical = $('link[rel=canonical]').attr('href') || '';
-  if ($('html').attr('lang') !== locale.replace('_', '-') || !canonical.toUpperCase().endsWith('/' + ref + '.HTML')) return '';
-  return text($('#work_name').text());
+  let page;
+  try { page = await dlsitePage(request, ref, url, locale); }
+  catch (error) { if (/HTTP 429/.test(error.message)) throw error; }
+  if (page?.$('html').attr('lang') === locale.replace('_', '-')) return page.title;
+  return text((await dlsiteProduct(request, ref, locale))?.work_name_masked);
 }
 
 async function steamTitle(request, ref, language) {
@@ -84,7 +83,7 @@ async function steamTitle(request, ref, language) {
   return String(game?.steam_appid || '') === ref ? text(game.name) : '';
 }
 
-async function storeTitles(keys, request, failed, known) {
+async function storeTitles(keys, request, failed, known, dlsiteLinks) {
   const out = new Map();
   let cursor = 0;
   await Promise.all(Array.from({ length: Math.min(keys.length, 5) }, async () => {
@@ -99,7 +98,7 @@ async function storeTitles(keys, request, failed, known) {
           continue;
         }
         try {
-          const title = await fetchTitle(request, ref, language);
+          const title = await fetchTitle(request, ref, language, dlsiteLinks.get(ref));
           if (title) titles[language] = title;
           else failed.add(source);
         } catch { failed.add(source); }
@@ -130,6 +129,7 @@ async function collectLocalizedTitles(items, request) {
   const vnIds = new Set();
   const editionIds = new Set();
   const products = new Map();
+  const dlsiteLinks = new Map();
   for (const item of items) {
     const meta = item.metadata;
     if (meta?.source === 'VNDB') {
@@ -144,13 +144,17 @@ async function collectLocalizedTitles(items, request) {
       if (!product.length) continue;
       const key = product.join(':');
       products.set(key, product);
-      if (source.source === 'DLsite' && source.titleLanguages?.ja) knownStores.set(key, source.titleLanguages.ja);
+      if (source.source === 'DLsite') {
+        const link = dlsiteWork(source.url);
+        if (link?.ref === product[1] && link.url && !dlsiteLinks.has(link.ref)) dlsiteLinks.set(link.ref, link.url);
+        if (source.titleLanguages?.ja) knownStores.set(key, source.titleLanguages.ja);
+      }
     }
   }
   const [vndb, editions, stores] = await Promise.all([
     vndbTitles([...vnIds], knownVndb, request, failed),
     vndbEditionTitles([...editionIds], request, failed),
-    storeTitles([...products.values()], request, failed, knownStores)
+    storeTitles([...products.values()], request, failed, knownStores, dlsiteLinks)
   ]);
   const records = new Map();
   for (const item of items) {

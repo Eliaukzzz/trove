@@ -112,11 +112,11 @@ function createService(system, emit) {
     await system.openExternal(source);
   });
   handle('metadata-search', async (query, source, locale) => (await metadata.search(query, source)).map(result => {
-    const { source, ref, title, developer, release, score, titleLanguages } = result;
+    const { source, ref, title, url, developer, release, score, titleLanguages } = result;
     const row = { kind: 'game', title, metadata: { ...result, localizedTitles: titleLanguages } };
-    return { source, ref, title: displayTitle(row, locale), developer, release, score };
+    return { source, ref, url, title: displayTitle(row, locale), developer, release, score };
   }));
-  handle('metadata-apply', async (id, source, ref) => gui(await metadata.apply(library, id, { source, ref })));
+  handle('metadata-apply', async (id, source, ref, url) => gui(await metadata.apply(library, id, { source, ref, url })));
   handle('title-refresh', async () => {
     if (titles) return titles;
     titles = metadata.refreshTitleNames(library);

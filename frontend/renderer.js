@@ -752,10 +752,10 @@ const actions = {
   'scrape-one': id => scrapeDialog(item(id)),
   'scrape-batch': scrapeAll,
   'apply-metadata': async (ref, node) => {
-    const { row, source } = node.dataset;
+    const { row, source, url } = node.dataset;
     node.disabled = true;
     try {
-      await api['metadata-apply'](row, source, ref);
+      await api['metadata-apply'](row, source, ref, url);
       await refresh();
       detail(item(row));
       notify(t('已更新游戏资料'));
@@ -806,10 +806,10 @@ document.addEventListener('submit', async event => {
       submit.disabled = true;
       slot.innerHTML = `<p class="hint">${esc(t('正在查找…'))}</p>`;
       try {
-      const rows = await api['metadata-search'](values.query, values.source, locale.language);
+        const rows = await api['metadata-search'](values.query, values.source, locale.language);
         if (!slot.isConnected) return;
         slot.innerHTML = rows.length ? rows.map(row => `<div class="mini-row"><div><strong>${esc(row.title)}</strong><small>${esc([row.source, row.ref, row.developer, row.release].filter(Boolean).join(' · '))}</small></div>
-          <button class="button" data-go="apply-metadata" data-id="${attribute(row.ref)}" data-row="${attribute(id)}" data-source="${attribute(row.source)}">${esc(t('应用'))}</button></div>`).join('') :
+          <button class="button" data-go="apply-metadata" data-id="${attribute(row.ref)}" data-row="${attribute(id)}" data-source="${attribute(row.source)}" data-url="${attribute(row.url || '')}">${esc(t('应用'))}</button></div>`).join('') :
           `<p class="hint">${esc(t('没有结果。可以尝试原名、其他来源或直接粘贴作品链接。'))}</p>`;
       } catch (error) { slot.textContent = ''; throw error; }
       finally { submit.disabled = false; }

@@ -285,6 +285,7 @@ const locale = (() => {
     '未知的文件选择类型。': 'Unknown file picker type.',
     '请先关闭当前窗口，再打开另一个使用同一游戏库的工具。': 'Close this window before opening another tool that uses the same library.',
     'DLsite 未返回有效的作品页。': 'DLsite did not return a valid product page.',
+    'DLsite 未返回可核对的公开作品资料。': 'DLsite did not return verifiable public information for this work.',
     'Steam 未返回有效的商店信息。': 'Steam did not return valid store information.',
     '未知的资料来源。': 'Unknown metadata source.',
     '请输入作品名或作品链接。': 'Enter a title or a source link.',

@@ -1,5 +1,6 @@
 const { load } = require('cheerio');
 const { setTimeout: delay } = require('node:timers/promises');
+const { dlsiteWork, dlsitePage, dlsiteProduct, dlsiteProductUrl, dlsiteProductTags } = require('./dlsite.cjs');
 
 const twoDFan = 'https://2dfan.com';
 const ggbases = 'https://www.ggbases.com';
@@ -78,11 +79,10 @@ function officialStores(urls, existing) {
     let u;
     try { u = new URL(raw); } catch { continue; }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') continue;
-    const dlsite = u.hostname === 'www.dlsite.com' && u.pathname.match(/(?:\/)?product_id\/((?:RJ|VJ)\d+)(?:\.html)?/i)?.[1]?.toUpperCase();
+    const dlsite = dlsiteWork(raw);
     const steam = u.hostname === 'store.steampowered.com' && u.pathname.match(/^\/app\/(\d+)\b/)?.[1];
-    if (dlsite && !ranked.has('DLsite')) {
-      const channel = /^\/(pro|maniax|home|soft|girls|bl)\//.exec(u.pathname)?.[1] || (dlsite.startsWith('VJ') ? 'pro' : 'maniax');
-      ranked.set('DLsite', { source: 'DLsite', ref: dlsite, url: `https://www.dlsite.com/${channel}/work/=/product_id/${dlsite}.html` });
+    if (dlsite?.url && !ranked.has('DLsite')) {
+      ranked.set('DLsite', { source: 'DLsite', ...dlsite });
     }
     if (steam && !ranked.has('Steam')) {
       ranked.set('Steam', { source: 'Steam', ref: steam, url: `https://store.steampowered.com/app/${steam}/` });
@@ -100,10 +100,15 @@ function titleQuery(item, vn) {
 
 async function storeData(store) {
   if (store.source === 'DLsite') {
-    const page = new URL(store.url);
-    page.searchParams.set('locale', 'ja_JP');
-    const $ = await html(page);
-    if (!$('#work_name').text().trim()) throw new Error('DLsite 商品页不可用');
+    let page;
+    try { page = await dlsitePage(request, store.ref, store.url, 'ja_JP'); }
+    catch (error) { if (/HTTP 429/.test(error.message)) throw error; }
+    if (!page || !page.$('dd a[href*="/genre/"][href*="work.genre"], #work_genre a').length) {
+      const product = await dlsiteProduct(request, store.ref);
+      if (product) return { ...store, ...dlsiteProductTags(product), url: dlsiteProductUrl(product, store.ref, store.url) };
+      if (!page) throw new Error('DLsite 商品页不可用');
+    }
+    const { $ } = page;
     const genres = $('dd a[href*="/genre/"][href*="work.genre"], #work_genre a').toArray();
     const names = genres.map(a => clean($(a).text()));
     const tagIds = Object.fromEntries(genres.flatMap((a, i) => {
@@ -113,7 +118,7 @@ async function storeData(store) {
     const formats = $('dt').filter((_, tag) => /^(作品形式|作品タイプ)$/.test(clean($(tag).text())))
       .next('dd').find('a').map((_, a) => $(a).text()).get();
     const maker = ($('meta[property="og:title"]').attr('content') || '').match(/\[([^\]]+)\]\s*\|\s*DLsite/i)?.[1] || '';
-    return { ...store, tags: unique([...formats, ...names]), tagIds, maker: clean(maker) };
+    return { ...store, url: page.url, tags: unique([...formats, ...names]), tagIds, maker: clean(maker) };
   }
   const pages = [
     html(store.url + '?l=schinese'),

@@ -5,6 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { load } = require('cheerio');
 const { vndbNames } = require('./title-names.cjs');
 const { vnTitleFields, collectLocalizedTitles } = require('./title-sources.cjs');
+const { dlsiteWork, dlsitePage, dlsiteProduct, dlsiteProductUrl, dlsiteProductTags, dlsiteImage } = require('./dlsite.cjs');
 
 const headers = { 'User-Agent': 'TroveLibrary/1.0 (personal desktop game catalog)' };
 const vnFields = vnTitleFields + ',aliases,released,description,image.thumbnail,image.url,image.sexual,image.violence,developers.name,rating,languages';
@@ -84,33 +85,41 @@ async function vndb(query) {
   });
 }
 
-function dlsiteUrl(id) {
-  return `https://www.dlsite.com/${id.startsWith('VJ') ? 'pro' : 'maniax'}/work/=/product_id/${id}.html`;
-}
 async function dlsite(query, store = 'maniax') {
-  const id = query.match(/^(?:https?:\/\/www\.dlsite\.com\/.*?product_id\/)?((?:RJ|VJ)\d+)(?:\.html)?(?:\/|\?.*)?$/i)?.[1]?.toUpperCase();
-  if (id) return [await dlsiteDetails({ source: 'DLsite', ref: id, url: dlsiteUrl(id), score: 100 })];
+  const work = dlsiteWork(query);
+  if (work) return [await dlsiteDetails({ source: 'DLsite', ...work, score: 100 })];
   const response = await request(`https://www.dlsite.com/${store}/fsr?` + new URLSearchParams({ keyword: query }));
   const $ = load(await response.text());
   const found = new Map();
   $('a[href*="/work/=/product_id/"]').each((_, el) => {
     const title = $(el).text().trim();
-    const href = $(el).attr('href');
-    const ref = href?.match(/\/(?:maniax|pro|soft|home|girls|bl)\/work\/=\/product_id\/((?:RJ|VJ)\d+)\.html/i)?.[1]?.toUpperCase();
-    if (ref && title && !found.has(ref)) {
-      found.set(ref, { source: 'DLsite', ref, title, url: dlsiteUrl(ref), aliases: [title], score: confidence(query, [title]) });
+    const link = dlsiteWork($(el).attr('href'));
+    if (link && title && !found.has(link.ref)) {
+      found.set(link.ref, { source: 'DLsite', ...link, title, aliases: [title], score: confidence(query, [title]) });
     }
   });
   return [...found.values()].slice(0, 18);
 }
 
 async function dlsiteDetails(result) {
-  const url = new URL(result.url || dlsiteUrl(result.ref));
-  url.searchParams.set('locale', 'ja_JP');
-  const response = await request(url);
-  const $ = load(await response.text());
-  const title = $('#work_name').text().trim();
-  if (!title) throw Error('DLsite 未返回有效的作品页。');
+  let product;
+  try { product = await dlsiteProduct(request, result.ref); }
+  catch (error) { if (/HTTP 429/.test(error.message)) throw error; }
+  const productTitle = typeof product?.work_name_masked === 'string' ? product.work_name_masked.trim() : '';
+  if (productTitle) {
+    const url = dlsiteProductUrl(product, result.ref, result.url);
+    const store = dlsiteProductTags(product);
+    return {
+      ...result, url, title: productTitle, aliases: [productTitle], developer: store.maker,
+      release: Number(product.is_ana) === 1 ? '' : String(product.regist_date || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || '',
+      description: plain(product.intro_s_masked || ''), titleLanguages: { ja: productTitle },
+      artUrl: dlsiteImage(product), artSafe: product.age_category_string === 'general',
+      store: { source: 'DLsite', ref: result.ref, url, ...store }
+    };
+  }
+  const page = await dlsitePage(request, result.ref, result.url, 'ja_JP');
+  if (!page) throw Error('DLsite 未返回可核对的公开作品资料。');
+  const { $, title, url } = page;
   const field = label => {
     const tr = $('#work_outline tr').filter((_, row) => $(row).find('th').text().trim() === label).first().find('td').text().trim();
     if (tr) return tr;
@@ -123,7 +132,7 @@ async function dlsiteDetails(result) {
   const release = date ? `${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}` : '';
   const desc = $('meta[property="og:description"]').attr('content')?.split(/\s*「DLsite/)[0] || '';
   return {
-    ...result, url: result.url || dlsiteUrl(result.ref), title, aliases: [title], developer, release, description: plain(desc),
+    ...result, url, title, aliases: [title], developer, release, description: plain(desc),
     titleLanguages: $('html').attr('lang') === 'ja-JP' ? { ja: title } : undefined,
     artUrl: $('meta[property="og:image"]').attr('content') || '', artSafe: field('年齢指定').includes('全年齢')
   };
@@ -176,6 +185,7 @@ function provider(source, query) {
 async function search(query, source) {
   query = String(query || '').trim().slice(0, 180);
   if (!query) throw Error('请输入作品名或作品链接。');
+  if (dlsiteWork(query)) source = 'DLsite';
   if (!sources.includes(source)) throw Error('请选择资料来源。');
   const k = source + ':' + query;
   if (pending.has(k)) return pending.get(k);
@@ -258,11 +268,15 @@ async function apply(library, id, result) {
       catalog: matchesPrevious ? previous.catalog : undefined }], request).catch(() => null)
   ]);
   const current = library.get(id);
-  const { score, titleLanguages, ...details } = meta;
+  const { score, titleLanguages, store, ...details } = meta;
   const sameWork = current.metadata?.source === details.source && current.metadata?.ref === details.ref;
   const localizedTitles = locales?.records.get(id) || (sameWork && current.metadata.localizedTitles) || titleLanguages;
-  return library.write({ ...current, catalog: sameWork ? current.catalog : null,
-    metadata: { ...details, ...(localizedTitles ? { localizedTitles } : {}), cover, scrapedAt: new Date().toISOString() }, scrape: 'matched' });
+  let catalog = sameWork ? current.catalog : null;
+  if (store?.tags.length) {
+    catalog = { ...catalog, stores: [...(catalog?.stores || []).filter(entry => entry.source !== store.source), store] };
+  }
+  return library.write({ ...current, catalog,
+    metadata: { ...details, ...(localizedTitles ? { localizedTitles } : {}), cover: cover || (sameWork && current.metadata.cover) || '', scrapedAt: new Date().toISOString() }, scrape: 'matched' });
 }
 
 async function refreshTitleNames(library) {
@@ -323,7 +337,7 @@ async function backfillCovers(library, onProgress) {
       let details = item.metadata;
       let cover = await artwork(library.directory, details).catch(() => '');
       if (!cover && !(details.source === 'VNDB' && details.ref.startsWith('r'))) {
-        const [found] = await search(details.ref, details.source);
+        const [found] = await search(details.url && details.source === 'DLsite' ? details.url : details.ref, details.source);
         if (found?.artUrl && found.artUrl !== details.artUrl) {
           details = found;
           cover = await artwork(library.directory, details);
